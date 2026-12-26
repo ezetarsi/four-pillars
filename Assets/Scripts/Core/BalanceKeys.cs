@@ -12,6 +12,9 @@ namespace FourPillars.Core
         public const string SecondControl = "control_segunda_vez";
         public const string ThirdControl = "control_tercera_vez";
         public const string ControlReset = "control_reinicio";
+        public const string RunSpeed = "velocidad_correr";
+        public const string BackSpeed = "velocidad_atras";
+        public const string JumpHeight = "altura_salto";
         public const string QueueWindow = "ventana_encolado";
         public const string TideStart = "arena_menos_curacion_inicio";
         public const string TideRate = "arena_menos_curacion";

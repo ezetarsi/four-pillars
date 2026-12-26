@@ -3,7 +3,8 @@
     "rootNamespace": "FourPillars.Match",
     "references": [
         "FourPillars.Core",
-        "FourPillars.Combat"
+        "FourPillars.Combat",
+        "Unity.InputSystem"
     ],
     "autoReferenced": true
 }
