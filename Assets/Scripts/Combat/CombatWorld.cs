@@ -67,7 +67,7 @@ namespace FourPillars.Combat
         public Zone Place(Zone zone)
         {
             zone.ArmedAt = Now + zone.ArmTime;
-            zone.EndsAt = Now + zone.Duration;
+            zone.EndsAt = (zone.Pulse != null ? zone.ArmedAt : Now) + zone.Duration;
             zones.Add(zone);
             return zone;
         }
@@ -85,8 +85,28 @@ namespace FourPillars.Combat
         {
             if (build != null && build.ClassId != unit.Class.Id) throw new ArgumentException($"That build is for '{build.ClassId}'.");
             if (build?.Problem() is string problem) throw new ArgumentException(problem);
+            ForceBuild(unit, build);
+        }
+
+        /// <summary>Without checking the rules of the build.</summary>
+        internal void ForceBuild(CombatUnit unit, TalentBuild build)
+        {
             unit.SetBuild(build);
-            unit.Restart(balance);
+            // Its summons use the same talents.
+            foreach (CombatUnit other in units)
+            {
+                if (other != unit && other.Owner != unit) continue;
+                other.Passives.Setup(other);
+                other.Restart(balance);
+            }
+            unit.Passives.RoundStarted(this, unit);
+        }
+
+        /// <summary>Brings a summon back next to its owner.</summary>
+        internal void Revive(CombatUnit summon)
+        {
+            summon.Restart(balance);
+            summon.Position = summon.Owner.Position;
         }
 
         /// <summary>Everyone back to how they entered, for a new round. Positions stay.</summary>
@@ -95,6 +115,8 @@ namespace FourPillars.Combat
             zones.Clear();
             Tide = 0f;
             foreach (CombatUnit unit in units) unit.Restart(balance);
+            foreach (CombatUnit unit in units)
+                if (unit.Owner == null) unit.Passives.RoundStarted(this, unit);
         }
 
         public void Tick(float seconds)
@@ -108,7 +130,9 @@ namespace FourPillars.Combat
             for (int i = 0; i < units.Count; i++)
             {
                 CombatUnit unit = units[i];
+                if (unit.Owner == null) unit.Passives.Tick(this, unit);
                 if (unit.IsDead) continue;
+                if (unit.IsMoving) unit.LastMovedAt = Now;
                 unit.Resource = Mathf.Min(unit.MaxResource, unit.Resource + unit.ResourceRegen * seconds);
                 if (unit.Target != null && !CanSee(unit, unit.Target)) unit.Target = null;
                 TickCast(unit);
@@ -123,8 +147,9 @@ namespace FourPillars.Combat
 
         /// <summary>Applies the attacker's and target's bonuses to a base amount. Returns the damage done, shields included.</summary>
         public float DealDamage(CombatUnit source, CombatUnit target, float baseAmount, School school, string id,
-            DamageModifiers modifiers = default, bool trueDamage = false, bool periodic = false)
+            DamageModifiers modifiers = default, bool trueDamage = false, Effect from = null)
         {
+            if (from == null && IsSpell(school)) target = Redirect(target);
             if (target.IsDead || target.dying || Truce) return 0f;
             if (IsImmune(target, school))
             {
@@ -132,6 +157,9 @@ namespace FourPillars.Combat
                 return 0f;
             }
 
+            var hit = new Hit(source, target, id, school, from);
+            CombatUnit player = source.Owner ?? source;
+            player.Passives.ModifyHit(this, player, hit, ref modifiers);
             modifiers.Bonus += source.Sum(e => e.DamageBonus);
             modifiers.ConditionalTalentBonus += source.Sum(e => e.ConditionalTalentBonus);
             modifiers.Reduction += target.Sum(e => e.DamageReduction);
@@ -143,10 +171,11 @@ namespace FourPillars.Combat
             Fight(source, target);
             float left = AbsorbDamage(source, target, damage, id);
             target.Health = Mathf.Max(0f, target.Health - left);
-            if (left > 0f) Raise(CombatEventType.Damage, source, target, id, left, modifiers.Critical, periodic);
+            if (left > 0f) Raise(CombatEventType.Damage, source, target, id, left, modifiers.Critical, periodic: from != null);
 
             if (target.Health <= 0f) target.dying = true;
             else BreakControls(target, damage);
+            player.Passives.HitDone(this, player, hit, modifiers.Critical);
             return damage;
         }
 
@@ -172,14 +201,16 @@ namespace FourPillars.Combat
 
         /// <summary>A stealthed enemy is only seen up close and in front, unless it is marked.</summary>
         public static bool CanSee(CombatUnit viewer, CombatUnit other) =>
-            viewer.Team == other.Team || !other.IsStealthed || other.IsMarked
+            viewer.Team == other.Team || !other.IsStealthed || other.IsRevealed
             || (Vector3.Distance(viewer.Position, other.Position) <= CombatRules.StealthSightDistance && IsInFront(viewer, other.Position));
 
         /// <returns>False if the target is dead or immune.</returns>
         public bool ApplyEffect(CombatUnit source, CombatUnit target, Effect effect)
         {
             if (effect.Target != null) throw new InvalidOperationException($"Effect '{effect.Id}' was already applied. Create a new one.");
+            if (effect.Harmful && (effect.Control != null || IsSpell(effect.School))) target = Redirect(target);
             if (target.IsDead || target.dying || (Truce && effect.Harmful)) return false;
+            if (effect.Stealth && target.effects.Exists(e => e.BlocksStealth)) return false;
 
             float duration = effect.Duration;
             bool immune = effect.Harmful && IsImmune(target, effect.School);
@@ -204,13 +235,56 @@ namespace FourPillars.Combat
             effect.EndsAt = Now + duration;
             effect.Active = true;
             if (effect.PeriodicDamage > 0f || effect.PeriodicHealing > 0f)
+            {
                 effect.TickCount = Mathf.Max(1, Mathf.FloorToInt(duration / effect.TickInterval + 0.001f));
+                effect.DamagePerTick = effect.PeriodicDamage / effect.TickCount;
+                effect.HealingPerTick = effect.PeriodicHealing / effect.TickCount;
+            }
             target.effects.Add(effect);
             if (effect.Harmful) Fight(source, target);
             Raise(CombatEventType.EffectApplied, source, target, effect.Id, duration);
 
             CancelCastIfControlled(target, effect);
             return true;
+        }
+
+        /// <summary>Makes an effect last that long from now, without losing the tick on its way.</summary>
+        /// <returns>False if the target does not have it.</returns>
+        internal bool Renew(CombatUnit source, CombatUnit target, string id, float duration)
+        {
+            Effect effect = target.Find(id, source);
+            if (effect == null) return false;
+            effect.EndsAt = Now + duration;
+            if (effect.TickCount > 0) effect.TickCount = Mathf.FloorToInt((float)(effect.EndsAt - effect.StartedAt) / effect.TickInterval + 0.001f);
+            return true;
+        }
+
+        /// <summary>Drags a unit towards another one, up to its side. Walls stop it.</summary>
+        internal bool Pull(CombatUnit source, CombatUnit target, float distance, float seconds, string id)
+        {
+            if (target.IsDead || target.dying || Truce) return false;
+            if (IsImmune(target, School.Physical) || target.effects.Exists(e => e.ImmuneToControl))
+            {
+                Raise(CombatEventType.Immune, source, target, id);
+                return false;
+            }
+            Vector3 way = Vector3.ProjectOnPlane(source.Position - target.Position, Vector3.up);
+            float length = Mathf.Min(distance, way.magnitude - CombatRules.PullStopDistance);
+            if (length > 0f) target.PendingLeap = new Leap(way.normalized * length, seconds);
+            Fight(source, target);
+            return true;
+        }
+
+        private static bool IsSpell(School school) => school != School.None && school != School.Physical;
+
+        private CombatUnit Redirect(CombatUnit target)
+        {
+            Effect guard = target.effects.Find(e => e.Redirects);
+            CombatUnit summon = guard == null ? null : SummonOf(target);
+            if (summon == null) return target;
+            // Until the next tick, so everything the same ability does goes to the same place.
+            guard.EndsAt = System.Math.Min(guard.EndsAt, Now);
+            return summon;
         }
 
         public void RemoveEffect(Effect effect)
@@ -223,11 +297,11 @@ namespace FourPillars.Combat
 
         /// <summary>Removes harmful effects of one type. Bleeds and physical effects cannot be dispelled.</summary>
         /// <returns>How many it removed.</returns>
-        public int Dispel(CombatUnit target, DispelType type)
-        {
-            if (type == DispelType.Physical || type == DispelType.Bleed) return 0;
-            return RemoveWhere(target, e => e.Harmful && e.DispelType == type);
-        }
+        public int Dispel(CombatUnit target, DispelType type) =>
+            type == DispelType.Physical || type == DispelType.Bleed ? 0 : Cleanse(target, type);
+
+        /// <summary>For the few things that also stop bleeds.</summary>
+        internal int Cleanse(CombatUnit target, DispelType type) => RemoveWhere(target, e => e.Harmful && e.DispelType == type);
 
         public void RemoveControl(CombatUnit unit, ControlCategory category) => RemoveWhere(unit, e => e.Control == category);
 
@@ -243,7 +317,7 @@ namespace FourPillars.Combat
         }
 
         private static bool IsImmune(CombatUnit target, School school) => target.effects.Exists(e =>
-            e.ImmuneToDamage || (e.ImmuneToSpells && school != School.Physical && school != School.None));
+            e.ImmuneToDamage || (e.ImmuneToSpells && IsSpell(school)));
 
         private int RemoveWhere(CombatUnit unit, Predicate<Effect> match)
         {
@@ -294,9 +368,9 @@ namespace FourPillars.Combat
                 {
                     effect.TicksDone++;
                     if (effect.PeriodicDamage > 0f)
-                        DealDamage(effect.Source, unit, effect.PeriodicDamage / effect.TickCount, effect.School, effect.Id, periodic: true);
+                        DealDamage(effect.Source, unit, effect.DamagePerTick, effect.School, effect.Id, from: effect);
                     if (effect.PeriodicHealing > 0f)
-                        Heal(effect.Source, unit, effect.PeriodicHealing / effect.TickCount, effect.Id);
+                        Heal(effect.Source, unit, effect.HealingPerTick, effect.Id);
                 }
                 if (effect.Active && Now + Epsilon >= effect.EndsAt) Detach(effect);
             }
@@ -323,7 +397,22 @@ namespace FourPillars.Combat
                         continue;
                     }
                 }
+                if (zone.Pulse != null && !Truce) TickPulses(zone);
                 if (Now + Epsilon >= zone.EndsAt) zones.RemoveAt(i);
+            }
+        }
+
+        private void TickPulses(Zone zone)
+        {
+            int count = Mathf.FloorToInt(zone.Duration / zone.Interval + 0.001f);
+            for (; zone.PulsesDone < count && Now + Epsilon >= zone.ArmedAt + zone.PulsesDone * (double)zone.Interval; zone.PulsesDone++)
+            {
+                // By index: a pulse can add a unit.
+                for (int i = 0; i < units.Count; i++)
+                {
+                    CombatUnit unit = units[i];
+                    if (zone.Contains(unit.Position) && (zone.ForAllies ? unit.Team == zone.Owner.Team && !unit.IsDead : IsEnemy(zone.Owner, unit))) zone.Pulse(unit);
+                }
             }
         }
 
@@ -335,6 +424,7 @@ namespace FourPillars.Combat
                 if (!unit.dying) continue;
                 unit.dying = false;
                 unit.IsDead = true;
+                unit.DiedAt = Now;
                 unit.Cast = null;
                 unit.queued = null;
                 foreach (Effect effect in unit.effects) effect.Active = false;

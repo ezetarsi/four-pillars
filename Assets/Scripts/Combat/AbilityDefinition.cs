@@ -50,6 +50,8 @@ namespace FourPillars.Combat
         public bool Moves;
         /// <summary>Using it on an enemy does not reveal the caster.</summary>
         public bool KeepsStealth;
+        /// <summary>Its cooldown does not start.</summary>
+        public Func<AbilityUse, bool> SkipsCooldown;
         /// <summary>Extra requirement, checked before starting.</summary>
         public Func<AbilityUse, bool> Condition;
         /// <summary>Runs when the cast ends, at once if instant, or on each pulse of a channel.</summary>

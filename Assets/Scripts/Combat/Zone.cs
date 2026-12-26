@@ -12,10 +12,17 @@ namespace FourPillars.Combat
         public float Radius { get; }
         public float Duration { get; }
 
-        /// <summary>Seconds before it works.</summary>
+        /// <summary>Seconds before it works. They do not count as part of the duration when it pulses.</summary>
         public float ArmTime;
         /// <summary>Runs with the first enemy inside, and the zone goes away.</summary>
         public Action<CombatUnit> Triggered;
+
+        /// <summary>Seconds between pulses, the first one when it arms.</summary>
+        public float Interval;
+        /// <summary>Runs on each pulse with everyone inside: enemies, or allies if it is for them.</summary>
+        public Action<CombatUnit> Pulse;
+        public bool ForAllies;
+        internal int PulsesDone;
 
         public double ArmedAt { get; internal set; }
         public double EndsAt { get; internal set; }

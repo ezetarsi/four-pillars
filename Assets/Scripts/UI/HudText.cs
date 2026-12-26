@@ -49,7 +49,9 @@ namespace FourPillars.UI
         {
             if (id == CombatRules.BreakFreeId) return "Romper Cadenas";
             AbilityData data = GameBalance.Current.Abilities.FirstOrDefault(a => a.Id == id && a.ClassId == source.Class.Id);
-            return data != null ? data.Name : id;
+            if (data != null) return data.Name;
+            TalentData talent = GameBalance.Current.Talents.FirstOrDefault(t => t.Id == id && t.ClassId == source.Class.Id);
+            return talent != null ? talent.Name : id;
         }
 
         /// <summary>Stands for the icon until the real ones are in the project.</summary>

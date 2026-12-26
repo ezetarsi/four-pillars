@@ -90,6 +90,13 @@ namespace FourPillars.Core
 
         public int Rank(int slot) => ranks[slot];
 
+        /// <summary>Without checking the rules, to try a talent alone.</summary>
+        internal TalentBuild With(string talentId, int rank)
+        {
+            ranks[Talents.SlotOf(talentId)] = rank;
+            return this;
+        }
+
         public int PointsIn(int tree) => PointsBefore(tree, int.MaxValue);
 
         public bool CanAdd(int slot) => IsValidWith(slot, 1);
