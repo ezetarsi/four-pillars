@@ -1,0 +1,103 @@
+using System.Linq;
+using FourPillars.Combat;
+using FourPillars.Core;
+using FourPillars.Match;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace FourPillars.UI
+{
+    /// <summary>Everything on screen during a fight. It only reads the combat; positions are for 1920x1080.</summary>
+    [RequireComponent(typeof(Canvas)), DefaultExecutionOrder(100)]
+    public sealed class CombatHud : MonoBehaviour
+    {
+        private const float MessageSeconds = 1.5f;
+
+        [SerializeField] private PracticeSetup match;
+        [SerializeField] private IconSet icons;
+
+        private PlayerController player;
+        private RectTransform root;
+        private UnitFrame own, target;
+        private CastBar cast;
+        private ActionBar bar;
+        private FloatingText numbers;
+        private Nameplates plates;
+        private Image[] comboPoints;
+        private Text control, message;
+        private float messageUntil;
+
+        private void OnEnable()
+        {
+            match.PlayerSpawned += Bind;
+            if (match.Player != null && player == null) Bind(match.Player);
+        }
+
+        private void OnDisable() => match.PlayerSpawned -= Bind;
+
+        private void OnDestroy()
+        {
+            if (player == null) return;
+            player.Used -= ShowProblem;
+            match.World.Happened -= numbers.Add;
+        }
+
+        private void Bind(PlayerController controller)
+        {
+            player = controller;
+            HudStyle.Icons = icons;
+            root = (RectTransform)transform;
+            var bottom = new Vector2(0.5f, 0f);
+
+            plates = new Nameplates(HudStyle.Stretch(root, "Nameplates"));
+            numbers = new FloatingText(HudStyle.Stretch(root, "Numbers"));
+            own = new UnitFrame(root, "Own", new Vector2(-420f, 230f), withCast: false);
+            target = new UnitFrame(root, "Target", new Vector2(420f, 230f), withCast: true);
+            cast = new CastBar(root, bottom, new Vector2(0f, 300f), new Vector2(360f, 24f));
+            bar = new ActionBar(root, player);
+            control = HudStyle.Label(HudStyle.Box(root, "Control", new Vector2(0.5f, 0.5f), new Vector2(0f, 120f), new Vector2(600f, 40f)), 32, color: HudStyle.Warning);
+            message = HudStyle.Label(HudStyle.Box(root, "Message", new Vector2(0.5f, 0.5f), new Vector2(0f, -140f), new Vector2(600f, 30f)), 20, color: HudStyle.Enemy);
+
+            int points = player.Fighter.Unit.Class.Id == RogueKit.ClassId ? CombatRules.MaxComboPoints : 0;
+            comboPoints = new Image[points];
+            for (int i = 0; i < points; i++)
+            {
+                RectTransform gem = HudStyle.Box(root, "Mark " + (i + 1), bottom, new Vector2((i - (points - 1) / 2f) * 34f, 160f), Vector2.one * 20f);
+                gem.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                comboPoints[i] = HudStyle.Fill(gem, Color.black);
+            }
+
+            player.Used += ShowProblem;
+            match.World.Happened += numbers.Add;
+        }
+
+        private void ShowProblem(AbilityDefinition ability, CastResult result)
+        {
+            string text = HudText.Of(result);
+            if (text == null) return;
+            message.text = text;
+            messageUntil = Time.time + MessageSeconds;
+        }
+
+        // After the camera, so what follows a unit does not lag behind it.
+        private void LateUpdate()
+        {
+            Camera view = Camera.main;
+            if (player == null || view == null) return;
+            CombatWorld world = match.World;
+            CombatUnit unit = player.Fighter.Unit;
+
+            own.Update(world, unit, unit);
+            target.Update(world, unit.Target, unit);
+            cast.Update(world, unit);
+            bar.Update(world, unit, player.Aiming);
+            plates.Update(world, unit, view);
+            numbers.Update(view);
+            for (int i = 0; i < comboPoints.Length; i++) comboPoints[i].color = i < unit.ComboPoints ? HudStyle.ComboPoint : Color.black;
+
+            Effect worst = unit.Effects.Where(e => e.Control != null).OrderByDescending(e => e.EndsAt).FirstOrDefault();
+            control.text = worst == null ? "" : $"{HudText.Of((ControlCategory)worst.Control)}  {HudText.Seconds((float)(worst.EndsAt - world.Now))}";
+            message.enabled = Time.time < messageUntil;
+        }
+    }
+}

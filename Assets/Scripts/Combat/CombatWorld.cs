@@ -96,7 +96,7 @@ namespace FourPillars.Combat
 
         /// <summary>Applies the attacker's and target's bonuses to a base amount. Returns the damage done, shields included.</summary>
         public float DealDamage(CombatUnit source, CombatUnit target, float baseAmount, School school, string id,
-            DamageModifiers modifiers = default, bool trueDamage = false)
+            DamageModifiers modifiers = default, bool trueDamage = false, bool periodic = false)
         {
             if (target.IsDead || target.dying) return 0f;
             if (IsImmune(target, school))
@@ -116,7 +116,7 @@ namespace FourPillars.Combat
             Fight(source, target);
             float left = AbsorbDamage(source, target, damage, id);
             target.Health = Mathf.Max(0f, target.Health - left);
-            if (left > 0f) Raise(CombatEventType.Damage, source, target, id, left, modifiers.Critical);
+            if (left > 0f) Raise(CombatEventType.Damage, source, target, id, left, modifiers.Critical, periodic);
 
             if (target.Health <= 0f) target.dying = true;
             else BreakControls(target, damage);
@@ -267,7 +267,7 @@ namespace FourPillars.Combat
                 {
                     effect.TicksDone++;
                     if (effect.PeriodicDamage > 0f)
-                        DealDamage(effect.Source, unit, effect.PeriodicDamage / effect.TickCount, effect.School, effect.Id);
+                        DealDamage(effect.Source, unit, effect.PeriodicDamage / effect.TickCount, effect.School, effect.Id, periodic: true);
                     if (effect.PeriodicHealing > 0f)
                         Heal(effect.Source, unit, effect.PeriodicHealing / effect.TickCount, effect.Id);
                 }
@@ -319,7 +319,7 @@ namespace FourPillars.Combat
             }
         }
 
-        private void Raise(CombatEventType type, CombatUnit source, CombatUnit target, string id, float amount = 0f, bool critical = false) =>
-            Happened?.Invoke(new CombatEvent(type, Now, source, target, id, amount, critical));
+        private void Raise(CombatEventType type, CombatUnit source, CombatUnit target, string id, float amount = 0f, bool critical = false, bool periodic = false) =>
+            Happened?.Invoke(new CombatEvent(type, Now, source, target, id, amount, critical, periodic));
     }
 }
