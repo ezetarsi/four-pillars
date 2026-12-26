@@ -32,6 +32,9 @@ namespace FourPillars.Match
         /// <summary>Answer to each ability the player asks for.</summary>
         public event Action<AbilityDefinition, CastResult> Used;
 
+        /// <summary>Escape with nothing to cancel.</summary>
+        public event Action MenuAsked;
+
         public void Init(CombatRunner combat) => runner = combat;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -123,7 +126,8 @@ namespace FourPillars.Match
             {
                 if (Aiming != null) Aiming = null;
                 else if (unit.Cast != null) runner.World.CancelCast(unit);
-                else unit.Target = null;
+                else if (unit.Target != null) unit.Target = null;
+                else MenuAsked?.Invoke();
             }
             if (!ClickedAt(out Vector2 point)) return;
             if (Aiming != null)

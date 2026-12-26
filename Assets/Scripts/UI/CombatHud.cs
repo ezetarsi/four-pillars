@@ -24,6 +24,7 @@ namespace FourPillars.UI
         private FloatingText numbers;
         private Nameplates plates;
         private SeriesPanel series;
+        private LeavePanel leave;
         private Image[] comboPoints;
         private Text control, message;
         private float messageUntil;
@@ -40,6 +41,7 @@ namespace FourPillars.UI
         {
             if (player == null) return;
             player.Used -= ShowProblem;
+            player.MenuAsked -= leave.Toggle;
             match.World.Happened -= numbers.Add;
         }
 
@@ -69,8 +71,10 @@ namespace FourPillars.UI
             }
 
             series = new SeriesPanel(root, match, player);
+            leave = new LeavePanel(root);
 
             player.Used += ShowProblem;
+            player.MenuAsked += leave.Toggle;
             match.World.Happened += numbers.Add;
         }
 

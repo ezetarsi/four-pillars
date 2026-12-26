@@ -39,3 +39,13 @@ powershell -ExecutionPolicy Bypass -File Tools/check.ps1
 ```
 
 Compila y corre los tests.
+
+## Compilar para Windows
+
+Con el editor cerrado, o desde Unity con **Four Pillars > Build Windows**:
+
+```
+powershell -ExecutionPolicy Bypass -File Tools/build.ps1
+```
+
+Queda en `Builds/Windows/Four Pillars.exe`, que no se sube al repo. Para pasárselo a alguien hace falta la carpeta `Windows` entera.
