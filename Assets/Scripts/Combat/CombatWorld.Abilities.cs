@@ -98,6 +98,7 @@ namespace FourPillars.Combat
 
             if (caster.IsDead || caster.dying) return CastResult.Dead;
             if (!caster.CanAct) return CastResult.Controlled;
+            if (Truce && ability.Target != TargetKind.Self) return CastResult.NotAllowed;
             if (ability.Moves && !caster.CanMove) return CastResult.Rooted;
             if (isSpell && caster.Has(ControlCategory.Silence)) return CastResult.Silenced;
             if (ability.WeaponAttack && caster.Has(ControlCategory.Disarm)) return CastResult.Disarmed;
@@ -253,6 +254,7 @@ namespace FourPillars.Combat
         private void TickAutoAttack(CombatUnit unit)
         {
             CombatUnit target = unit.Target;
+            if (Truce) return;
             if (Now + Epsilon < unit.nextAttackAt || !unit.CanAct || unit.Has(ControlCategory.Disarm) || unit.IsStealthed || !CanTarget(unit, target)) return;
             if (target.Has(ControlCategory.Incapacitate) || target.Has(ControlCategory.Disorient)) return;
             if (Vector3.Distance(unit.Position, target.Position) > unit.AttackRange + RangeTolerance) return;

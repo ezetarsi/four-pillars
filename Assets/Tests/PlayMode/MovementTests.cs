@@ -6,7 +6,6 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace FourPillars.Tests
@@ -20,11 +19,8 @@ namespace FourPillars.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            SceneManager.LoadScene(SceneNames.Match);
-            yield return null;
-            match = Object.FindAnyObjectByType<PracticeSetup>();
-            float limit = Time.realtimeSinceStartup + 15f;
-            while (match.Player == null && Time.realtimeSinceStartup < limit) yield return null;
+            yield return TestMatch.LoadInCombat();
+            match = TestMatch.Match;
             player = match.Player.Fighter;
             yield return new WaitForSeconds(0.3f);
         }
@@ -91,7 +87,7 @@ namespace FourPillars.Tests
         public IEnumerator PillarsBlockAndFightersDoNot()
         {
             match.Player.enabled = false;
-            Fighter rival = GameObject.Find("Rival").GetComponent<Fighter>();
+            Fighter rival = TestMatch.Rival;
             player.Unit.Position = rival.Unit.Position + Vector3.back * 2f;
             player.MoveInput = Vector2.up;
             yield return new WaitForSeconds(0.6f);

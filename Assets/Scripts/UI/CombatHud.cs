@@ -23,6 +23,7 @@ namespace FourPillars.UI
         private ActionBar bar;
         private FloatingText numbers;
         private Nameplates plates;
+        private SeriesPanel series;
         private Image[] comboPoints;
         private Text control, message;
         private float messageUntil;
@@ -67,6 +68,8 @@ namespace FourPillars.UI
                 comboPoints[i] = HudStyle.Fill(gem, Color.black);
             }
 
+            series = new SeriesPanel(root, match, player);
+
             player.Used += ShowProblem;
             match.World.Happened += numbers.Add;
         }
@@ -93,6 +96,7 @@ namespace FourPillars.UI
             bar.Update(world, unit, player.Aiming);
             plates.Update(world, unit, view);
             numbers.Update(view);
+            series.Update();
             for (int i = 0; i < comboPoints.Length; i++) comboPoints[i].color = i < unit.ComboPoints ? HudStyle.ComboPoint : Color.black;
 
             Effect worst = unit.Effects.Where(e => e.Control != null).OrderByDescending(e => e.EndsAt).FirstOrDefault();
