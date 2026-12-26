@@ -17,6 +17,10 @@ namespace FourPillars.Combat
             }
         }
 
+        private static readonly ClassPassives NoPassives = new ClassPassives(), Hunter = new HunterPassives();
+
+        internal static ClassPassives PassivesOf(string classId) => classId == HunterKit.ClassId ? Hunter : NoPassives;
+
         internal static void OnAdded(CombatWorld world, CombatUnit unit)
         {
             if (unit.Class.Id == HunterKit.ClassId) HunterKit.SummonHound(world, unit);

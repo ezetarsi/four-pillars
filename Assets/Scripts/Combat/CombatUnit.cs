@@ -56,7 +56,10 @@ namespace FourPillars.Combat
 
         private readonly Values stats;
         private readonly IReadOnlyList<AbilityDefinition> kit;
-        private readonly float baseCrit, baseHaste, baseAttackRange, baseAttackInterval, baseRegen;
+        private readonly float baseHealth, baseCrit, baseHaste, baseAttackRange, baseAttackInterval, baseRegen;
+
+        // Fixed bonuses of its talents, as fractions except the range.
+        internal float CritBonus, RangeBonus, SpeedBonus, HealthBonus;
 
         public string Name { get; }
         public ClassData Class { get; }
@@ -80,7 +83,7 @@ namespace FourPillars.Combat
         /// <summary>Turn to the target by itself when using an ability or attacking.</summary>
         public bool AutoFace = true;
 
-        public float MaxHealth { get; }
+        public float MaxHealth => baseHealth * (1f + HealthBonus);
         public float Health { get; internal set; }
         public float MaxResource { get; }
         public float Resource { get; internal set; }
@@ -89,6 +92,9 @@ namespace FourPillars.Combat
         /// <summary>Last time it dealt or took damage or a harmful effect.</summary>
         public double LastFightAt { get; internal set; } = double.NegativeInfinity;
         public bool IsDead { get; internal set; }
+        public double DiedAt { get; internal set; }
+        /// <summary>Last time it walked, jumped or was moved.</summary>
+        public double LastMovedAt { get; internal set; } = double.NegativeInfinity;
         public Cast Cast { get; internal set; }
         public IReadOnlyList<Effect> Effects => effects;
 
@@ -99,7 +105,7 @@ namespace FourPillars.Combat
             Team = team;
             stats = data.Values;
             diminishing = new DiminishingReturns(balance);
-            MaxHealth = Health = stats.Get(BalanceKeys.Health);
+            baseHealth = Health = stats.Get(BalanceKeys.Health);
             MaxResource = Resource = stats.Get(BalanceKeys.MaxResource);
             Power = stats.Get(BalanceKeys.Power);
             AttackDamage = stats.Get(BalanceKeys.AttackDamage);
@@ -112,17 +118,22 @@ namespace FourPillars.Combat
             SetBuild(null);
         }
 
+        internal ClassPassives Passives => ClassKits.PassivesOf(Class.Id);
+
         internal void SetBuild(TalentBuild build)
         {
             Build = build;
+            CritBonus = RangeBonus = SpeedBonus = HealthBonus = 0f;
+            Passives.Setup(this);
             Abilities = kit.Where(a => a.Data.IsBase || IsUnlocked(a.Id)).ToArray();
         }
 
         private bool IsUnlocked(string abilityId) =>
             Build != null && Build.Talents.Slots.Any(t => t.AbilityId == abilityId && t.Field.Length == 0 && Build.Rank(t.Id) > 0);
 
-        /// <summary>Points in one of its talents. A summon has those of its owner.</summary>
-        public int TalentRank(string talentId) => Owner != null ? Owner.TalentRank(talentId) : Build?.Rank(talentId) ?? 0;
+        /// <summary>Points in one of its talents, zero if it is of another class. A summon has those of its owner.</summary>
+        public int TalentRank(string talentId) => Owner != null ? Owner.TalentRank(talentId)
+            : Build != null && Build.Talents.SlotOf(talentId) >= 0 ? Build.Rank(talentId) : 0;
 
         /// <summary>What a talent gives with its points, in the unit of the balance. Zero without it.</summary>
         public float Talent(string talentId)
@@ -140,7 +151,7 @@ namespace FourPillars.Combat
             Team = owner.Team;
             stats = owner.stats;
             diminishing = new DiminishingReturns(balance);
-            MaxHealth = Health = owner.MaxHealth * CombatRules.SummonHealth;
+            baseHealth = Health = owner.MaxHealth * CombatRules.SummonHealth;
             AttackDamage = owner.Power * data.AttackPower;
             baseCrit = balance.General.GetFraction(BalanceKeys.CritChance);
             baseAttackRange = balance.General.Get(BalanceKeys.MeleeRange);
@@ -162,23 +173,23 @@ namespace FourPillars.Combat
             Health = MaxHealth;
             Resource = MaxResource;
             ComboPoints = 0;
-            LastFightAt = double.NegativeInfinity;
+            LastFightAt = LastMovedAt = double.NegativeInfinity;
             PendingLeap = null;
             Target = null;
         }
 
         public float Power { get; }
         public float AttackDamage { get; }
-        public float CritChance => baseCrit;
+        public float CritChance => baseCrit + CritBonus;
         public float Haste => baseHaste + Sum(e => e.HasteBonus);
-        public float BaseSpeed => stats.Get(BalanceKeys.MoveSpeed);
-        public float AttackRange => baseAttackRange + Sum(e => e.RangeBonus);
+        public float BaseSpeed => stats.Get(BalanceKeys.MoveSpeed) * (1f + SpeedBonus);
+        public float AttackRange => baseAttackRange + RangeBonus + Sum(e => e.RangeBonus);
         public float ResourceRegen => baseRegen * (1f + Sum(e => e.ResourceRegenBonus));
         public float AttackInterval => CombatMath.WithHaste(baseAttackInterval, Haste) / (1f + Sum(e => e.AttackSpeedBonus));
 
         /// <summary>How far an ability on an enemy reaches.</summary>
         public float RangeOf(AbilityDefinition ability) =>
-            Number(ability, BalanceKeys.Range) + (ability.Target == TargetKind.Enemy ? Sum(e => e.RangeBonus) : 0f);
+            Number(ability, BalanceKeys.Range) + (ability.Target == TargetKind.Enemy ? RangeBonus + Sum(e => e.RangeBonus) : 0f);
 
         public AbilityDefinition Ability(string id)
         {
@@ -192,6 +203,10 @@ namespace FourPillars.Combat
 
         public bool IsStealthed => effects.Exists(e => e.Stealth);
         public bool IsMarked => effects.Exists(e => e.Marks);
+        public bool IsRevealed => effects.Exists(e => e.Marks || e.Reveals);
+        public bool IsSlowed => effects.Exists(e => e.Slow > 0f);
+        /// <summary>Has a poison put by that unit.</summary>
+        public bool IsPoisonedBy(CombatUnit source) => effects.Exists(e => e.Source == source && e.Harmful && e.DispelType == DispelType.Poison);
 
         public bool Has(ControlCategory category) => effects.Exists(e => e.Control == category);
         public bool Has(string effectId) => effects.Exists(e => e.Id == effectId);

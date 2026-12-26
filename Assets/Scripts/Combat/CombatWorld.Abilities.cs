@@ -186,7 +186,7 @@ namespace FourPillars.Combat
         {
             AddResource(use.Caster, -use.Number(BalanceKeys.Cost));
             float cooldown = use.Number(BalanceKeys.Cooldown);
-            if (cooldown > 0f) use.Caster.cooldowns[use.Ability.Id] = Now + cooldown;
+            if (cooldown > 0f && use.Ability.SkipsCooldown?.Invoke(use) != true) use.Caster.cooldowns[use.Ability.Id] = Now + cooldown;
         }
 
         private static void Face(CombatUnit unit, AbilityUse use)

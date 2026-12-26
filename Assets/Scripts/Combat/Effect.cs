@@ -31,6 +31,12 @@ namespace FourPillars.Combat
         public float RangeBonus;
         /// <summary>The target stays visible even in stealth.</summary>
         public bool Marks;
+        /// <summary>Seen even in stealth, without being a mark.</summary>
+        public bool Reveals;
+        /// <summary>Cannot enter stealth.</summary>
+        public bool BlocksStealth;
+        /// <summary>The next harmful spell or control goes to the summon.</summary>
+        public bool Redirects;
         /// <summary>Hides the unit until it is hit or attacks.</summary>
         public bool Stealth;
         /// <summary>Seconds from the start in which damage does not end the stealth.</summary>
@@ -58,6 +64,8 @@ namespace FourPillars.Combat
 
         internal int TicksDone, TickCount;
         internal float DamageSinceStart;
+        /// <summary>Fixed when it starts, so renewing it does not change what each tick does.</summary>
+        internal float DamagePerTick, HealingPerTick;
 
         public Effect(string id, float duration)
         {

@@ -71,6 +71,11 @@ namespace FourPillars.Match
 
             float distance = Distance(enemy.Position);
             bool shoots = unit.Class.Id == HunterKit.ClassId;
+            if (unit.Cast != null && !unit.Cast.Ability.CastWhileMoving)
+            {
+                fighter.MoveInput = Vector2.zero;
+                return;
+            }
             if (shoots && distance < SafeDistance && (!enemy.CanMove || enemy.Effects.Any(e => e.Slow > 0f))) Walk(AwayFromEnemy());
             else if (distance > (shoots ? ShootDistance : MeleeDistance) || !world.HasLineOfSight(unit, enemy)) Walk(enemy.Position);
             else fighter.MoveInput = Vector2.zero;
@@ -106,15 +111,22 @@ namespace FourPillars.Match
                 unit.Forward = Vector3.ProjectOnPlane(enemy.Position - unit.Position, Vector3.up).normalized;
                 if (Use(HunterKit.Retreat) || Use(HunterKit.FrostTrap, unit.Position)) return;
             }
+            if (distance < SafeDistance && Use(HunterKit.SpikeTrap, enemy.Position)) return;
             Use(HunterKit.HawkEye);
+            if (IsCasting()) Use(HunterKit.WhistlingArrow);
             Use(HunterKit.AttackOrder);
             if (enemy.Find(HunterKit.PoisonArrow, unit) == null && Use(HunterKit.PoisonArrow)) return;
+            // These need to stand still, so only with the enemy held or far.
+            if ((!enemy.CanMove || distance > SafeDistance) && (Use(HunterKit.ImpossibleShot) || Use(HunterKit.PrecisionShot))) return;
             if (!Use(HunterKit.PiercingArrow)) Use(HunterKit.SteadyShot);
         }
 
         private bool Use(string id, Vector3 point = default)
         {
-            CastResult result = world.Use(unit, unit.Ability(id), point: point);
+            // The ones from talents are not always there.
+            AbilityDefinition ability = unit.Abilities.FirstOrDefault(a => a.Id == id);
+            if (ability == null) return false;
+            CastResult result = world.Use(unit, ability, point: point);
             return result == CastResult.Started || result == CastResult.Queued;
         }
 

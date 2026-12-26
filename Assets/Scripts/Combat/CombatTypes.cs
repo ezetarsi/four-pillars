@@ -66,6 +66,7 @@ namespace FourPillars.Combat
         public const float BreakFreeImmunity = 1f;
         /// <summary>Seconds between ticks of an effect that does not define its own.</summary>
         public const float DefaultTickInterval = 1f;
+        public const float PullStopDistance = 1.5f;
         public const string AutoAttackId = "autoataque";
         public const string BreakFreeId = "romper-cadenas";
     }
