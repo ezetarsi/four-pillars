@@ -13,7 +13,7 @@ namespace FourPillars.UI
         private readonly PracticeSetup match;
         private readonly PlayerController player;
         private readonly SeriesRunner runner;
-        private readonly Text clock, score, tide, notice, detail, result;
+        private readonly Text clock, score, tide, notice, detail, result, again;
         private readonly GameObject ready, choose, final;
         private readonly TalentScreen talents;
 
@@ -39,6 +39,7 @@ namespace FourPillars.UI
             result = HudStyle.Label(HudStyle.Box(panel, "Title", top, new Vector2(0f, -70f), new Vector2(500f, 90f)), 36);
             HudStyle.Button(panel, "Revancha", new Vector2(0.5f, 0f), new Vector2(-125f, 50f), ButtonSize, () => match.PlayAgain(swapClasses: false));
             HudStyle.Button(panel, "Cambiar de clase", new Vector2(0.5f, 0f), new Vector2(125f, 50f), ButtonSize, () => match.PlayAgain(swapClasses: true));
+            again = HudStyle.Label(HudStyle.Box(panel, "Again", new Vector2(0.5f, 0f), new Vector2(0f, 92f), new Vector2(500f, 24f)), 16, color: HudStyle.Warning);
             final = panel.gameObject;
             final.SetActive(false);
             talents = new TalentScreen(parent, match);
@@ -61,6 +62,8 @@ namespace FourPillars.UI
             ready.SetActive(series.Phase == SeriesPhase.Adjust || (series.Phase == SeriesPhase.Preparation && !counting));
             choose.SetActive(CanChoose);
             final.SetActive(series.Phase == SeriesPhase.Finished);
+            OnlineMatch online = OnlineMatch.Current;
+            again.text = online == null ? "" : online.IsReady ? "Esperando al rival" : online.IsRivalReady ? "El rival quiere jugar otra" : "";
             string won = series.LastWinner == mine ? "Ganaste" : "Perdiste";
             detail.text = "";
             switch (series.Phase)
@@ -84,9 +87,12 @@ namespace FourPillars.UI
                     result.text = $"{won} la serie\n{series.WinsOf(mine)} a {series.WinsOf(other)}";
                     break;
             }
+            if (online == null || !ready.activeSelf) return;
+            if (online.IsReady) detail.text = "Listo. Falta el rival.";
+            else if (online.IsRivalReady) detail.text = "El rival ya está listo.";
         }
 
-        private void Ready() => runner.Series?.Ready();
+        private void Ready() => runner.Ready();
 
         private bool CanChoose => runner.Series != null && (runner.Series.Phase == SeriesPhase.Preparation || runner.Series.Phase == SeriesPhase.Adjust);
 

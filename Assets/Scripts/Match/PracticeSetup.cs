@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 
 namespace FourPillars.Match
 {
-    /// <summary>Puts the player and a rival that plays by itself in the arena once it is loaded.</summary>
+    /// <summary>Puts the player and its rival in the arena once it is loaded. The rival plays by itself, or from another PC.</summary>
     [RequireComponent(typeof(CombatRunner))]
     public sealed class PracticeSetup : MonoBehaviour
     {
@@ -18,11 +18,15 @@ namespace FourPillars.Match
         [SerializeField] private string rivalClass = "picaro";
         [SerializeField] private Vector3 spawn = new Vector3(0f, 0.1f, -26f);
 
+        // Both see the other where it was a moment ago.
+        private const float OnlineRangeTolerance = 1f;
+
         private static string chosenPlayer, chosenRival;
 
         private readonly List<Fighter> fighters = new List<Fighter>();
 
         public PlayerController Player { get; private set; }
+        public Fighter Rival { get; private set; }
         public CombatWorld World => GetComponent<CombatRunner>().World;
 
         /// <summary>The camera and the HUD follow this fighter.</summary>
@@ -32,8 +36,11 @@ namespace FourPillars.Match
         private static void ResetStatics() => chosenPlayer = chosenRival = null;
 
         /// <summary>Starts another practice, with the classes the other way round if asked.</summary>
-        public void PlayAgain(bool swapClasses) =>
-            Play(swapClasses ? rivalClass : playerClass, swapClasses ? playerClass : rivalClass);
+        public void PlayAgain(bool swapClasses)
+        {
+            if (OnlineMatch.Current != null) OnlineMatch.Current.PlayAgain(swapClasses);
+            else Play(swapClasses ? rivalClass : playerClass, swapClasses ? playerClass : rivalClass);
+        }
 
         /// <summary>Opens the match with those classes.</summary>
         public static void Play(string player, string rival)
@@ -47,7 +54,9 @@ namespace FourPillars.Match
         public void ApplyBuild()
         {
             CombatUnit unit = Player.Fighter.Unit;
-            World.SetBuild(unit, PlayerBuilds.Current(unit.Class.Id));
+            TalentBuild build = PlayerBuilds.Current(unit.Class.Id);
+            World.SetBuild(unit, build);
+            if (OnlineMatch.Current != null) OnlineMatch.Current.BuildChanged(build);
         }
 
         /// <summary>Everyone to the start of their side, facing the center.</summary>
@@ -72,14 +81,38 @@ namespace FourPillars.Match
             while (!SceneManager.GetSceneByName(SceneNames.ArenaFourPillars).isLoaded) yield return null;
 
             ArenaNavigation.Build();
+            OnlineMatch online = OnlineMatch.Current;
+            if (online != null)
+            {
+                // Both PCs add them in the same order, so a number is enough to name one.
+                World.IsReplica = online.IsGuest;
+                World.RangeTolerance = online.IsGuest ? 0f : OnlineRangeTolerance;
+                Fighter host = Spawn(online.IsGuest ? "Rival" : "Player", online.HostClass, 1);
+                Fighter guest = Spawn(online.IsGuest ? "Player" : "Rival", online.GuestClass, 2);
+                Rival = online.IsGuest ? host : guest;
+                Control(online.IsGuest ? guest : host);
+                foreach (Fighter fighter in fighters) fighter.IsRemote = online.IsGuest ? fighter != Player.Fighter : fighter == Rival;
+                PlaceFighters(swapSides: false);
+                online.Begin(this);
+                while (!online.IsRivalLoaded) yield return null;
+                PlayerSpawned?.Invoke(Player);
+                yield break;
+            }
+
             Fighter rival = Spawn("Rival", rivalClass, 2);
             World.SetBuild(rival.Unit, TalentBuild.Default(new ClassTalents(GameBalance.Current, rivalClass)));
             rival.gameObject.AddComponent<RivalBrain>().Init(World);
-            Player = Spawn("Player", playerClass, 1).gameObject.AddComponent<PlayerController>();
-            Player.Init(GetComponent<CombatRunner>());
-            ApplyBuild();
+            Rival = rival;
+            Control(Spawn("Player", playerClass, 1));
             PlaceFighters(swapSides: false);
             PlayerSpawned?.Invoke(Player);
+        }
+
+        private void Control(Fighter fighter)
+        {
+            Player = fighter.gameObject.AddComponent<PlayerController>();
+            Player.Init(GetComponent<CombatRunner>());
+            ApplyBuild();
         }
 
         private Fighter Spawn(string label, string classId, int team)
@@ -97,7 +130,7 @@ namespace FourPillars.Match
             hound.name = label + " hound";
             hound.Init(world, summon);
             fighters.Add(hound);
-            hound.gameObject.AddComponent<SummonBrain>();
+            if (!world.IsReplica) hound.gameObject.AddComponent<SummonBrain>();
             return fighter;
         }
     }

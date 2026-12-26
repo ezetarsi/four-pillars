@@ -166,7 +166,7 @@ namespace FourPillars.UI
             for (int i = 0; i < treeTitles.Length; i++) treeTitles[i].text = $"{build.Talents.Trees[i]}  {build.PointsIn(i)}";
             for (int i = 0; i < tabs.Length; i++) tabs[i].color = ClassIds[i] == build.ClassId ? HudStyle.Teal : HudStyle.Idle;
             for (int i = 0; i < saved.Length; i++) saved[i].color = i == PlayerBuilds.CurrentIndex(build.ClassId) ? HudStyle.Teal : HudStyle.Idle;
-            playThis.SetActive(build.ClassId != playedClass);
+            playThis.SetActive(build.ClassId != playedClass && OnlineMatch.Current == null);
             foreach (Cell cell in cells) cell.Refresh(build);
         }
 

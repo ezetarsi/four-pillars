@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using FourPillars.Combat;
 using FourPillars.Core;
@@ -16,6 +17,7 @@ namespace FourPillars.Match
         private const float Gravity = 20f;
         private const float WanderChange = 0.8f;
         private const float FallLimit = -10f;
+        private const float RemoteSmoothing = 18f, RemoteSnapDistance = 4f;
 
         private static readonly List<Fighter> All = new List<Fighter>();
 
@@ -37,6 +39,12 @@ namespace FourPillars.Match
             get => Quaternion.LookRotation(Unit.Forward).eulerAngles.y;
             set => Unit.Forward = Quaternion.Euler(0f, value, 0f) * Vector3.forward;
         }
+
+        /// <summary>Another PC moves it: here it only goes to the place that arrives in its unit.</summary>
+        public bool IsRemote;
+        /// <summary>On a remote one, an ability or a new round put it somewhere else, or asked for a jump.</summary>
+        public event Action Relocated;
+        public event Action<Leap> Leapt;
 
         /// <summary>Speed over the ground right now, for animations.</summary>
         public Vector3 Velocity { get; private set; }
@@ -95,6 +103,11 @@ namespace FourPillars.Match
         private void Update()
         {
             if (Unit == null) return;
+            if (IsRemote)
+            {
+                Follow();
+                return;
+            }
             if (transform.position != Unit.Position) Teleport(Unit.Position);
 
             if (Unit.PendingLeap is Leap leap)
@@ -127,6 +140,30 @@ namespace FourPillars.Match
             Unit.IsMoving = ground != Vector3.zero || !body.isGrounded;
         }
 
+        private void Follow()
+        {
+            if (transform.position != Unit.Position)
+            {
+                transform.position = Unit.NetPosition = Unit.Position;
+                Unit.NetForward = Unit.Forward;
+                Relocated?.Invoke();
+            }
+            if (Unit.PendingLeap is Leap leap)
+            {
+                Unit.PendingLeap = null;
+                Leapt?.Invoke(leap);
+            }
+
+            Vector3 before = transform.position;
+            float step = 1f - Mathf.Exp(-RemoteSmoothing * Time.deltaTime);
+            bool far = Vector3.Distance(before, Unit.NetPosition) > RemoteSnapDistance;
+            transform.position = far ? Unit.NetPosition : Vector3.Lerp(before, Unit.NetPosition, step);
+            Unit.Position = transform.position;
+            Unit.Forward = Vector3.Slerp(Unit.Forward, Unit.NetForward, step).normalized;
+            transform.rotation = Quaternion.LookRotation(Unit.Forward);
+            Velocity = far || Time.deltaTime <= 0f ? Vector3.zero : Vector3.ProjectOnPlane(Unit.Position - before, Vector3.up) / Time.deltaTime;
+        }
+
         private Vector3 Walk()
         {
             Vector2 input = Vector2.ClampMagnitude(MoveInput, 1f);
@@ -139,7 +176,7 @@ namespace FourPillars.Match
             if (Time.time >= nextWander)
             {
                 nextWander = Time.time + WanderChange;
-                wanderYaw = Random.Range(0f, 360f);
+                wanderYaw = UnityEngine.Random.Range(0f, 360f);
             }
             Yaw = wanderYaw;
             return Unit.Forward * world.MoveSpeed(Unit);

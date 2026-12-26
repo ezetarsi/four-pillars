@@ -202,6 +202,9 @@ namespace FourPillars.Combat
             if (use.Ability.Target == TargetKind.Enemy) FaceTo(unit, use.Target.Position);
         }
 
+        /// <summary>Turns to the target if it is not in front, as using an ability on it does.</summary>
+        public static void FaceTarget(CombatUnit unit, CombatUnit target) => FaceTo(unit, target.Position);
+
         private static void FaceTo(CombatUnit unit, Vector3 point)
         {
             Vector3 direction = Vector3.ProjectOnPlane(point - unit.Position, Vector3.up);

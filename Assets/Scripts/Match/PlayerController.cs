@@ -35,7 +35,16 @@ namespace FourPillars.Match
         /// <summary>Escape with nothing to cancel.</summary>
         public event Action MenuAsked;
 
-        public void Init(CombatRunner combat) => runner = combat;
+        public void Init(CombatRunner combat)
+        {
+            runner = combat;
+            if (OnlineMatch.Current != null) OnlineMatch.Current.Refused += Answer;
+        }
+
+        private void OnDestroy()
+        {
+            if (OnlineMatch.Current != null) OnlineMatch.Current.Refused -= Answer;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => Local = null;
@@ -70,7 +79,9 @@ namespace FourPillars.Match
             else if (!sameAgain) Aiming = ability;
         }
 
-        private void Use(AbilityDefinition ability, Vector3 point) => Used?.Invoke(ability, runner.World.Use(Fighter.Unit, ability, point: point));
+        private void Use(AbilityDefinition ability, Vector3 point) => Answer(ability, runner.Use(Fighter.Unit, ability, point));
+
+        private void Answer(AbilityDefinition ability, CastResult result) => Used?.Invoke(ability, result);
 
         private void Aim()
         {
@@ -80,7 +91,7 @@ namespace FourPillars.Match
 
         private void UseAbilities()
         {
-            if (controls.BreakFree.WasPressedThisFrame()) runner.World.BreakFree(Fighter.Unit);
+            if (controls.BreakFree.WasPressedThisFrame()) runner.BreakFree(Fighter.Unit);
             UseSlot(controls.PressedSlot());
         }
 
@@ -125,7 +136,7 @@ namespace FourPillars.Match
             if (controls.Cancel.WasPressedThisFrame())
             {
                 if (Aiming != null) Aiming = null;
-                else if (unit.Cast != null) runner.World.CancelCast(unit);
+                else if (unit.Cast != null) runner.CancelCast(unit);
                 else if (unit.Target != null) unit.Target = null;
                 else MenuAsked?.Invoke();
             }
