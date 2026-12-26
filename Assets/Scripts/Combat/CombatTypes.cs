@@ -52,6 +52,8 @@ namespace FourPillars.Combat
         public const float ChestHeight = 1.2f;
         public const float DisorientBreakDamage = 0.08f;
         public const float RootBreakDamage = 0.15f;
+        /// <summary>Part of the owner's health.</summary>
+        public const float SummonHealth = 0.3f;
         public const float BreakFreeCooldown = 90f;
         public const float BreakFreeImmunity = 1f;
         /// <summary>Seconds between ticks of an effect that does not define its own.</summary>

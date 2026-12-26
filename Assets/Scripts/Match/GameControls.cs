@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine.InputSystem;
 
 namespace FourPillars.Match
@@ -21,6 +22,10 @@ namespace FourPillars.Match
         public InputAction NextTarget { get; }
         public InputAction PreviousTarget { get; }
         public InputAction Cancel { get; }
+        public InputAction BreakFree { get; }
+
+        /// <summary>Slots 1 to 10 are the main bar and 11 to 16, the secondary one.</summary>
+        public IReadOnlyList<InputAction> Slots { get; }
 
         public GameControls()
         {
@@ -34,7 +39,23 @@ namespace FourPillars.Match
             NextTarget = Key("NextTarget", "tab");
             PreviousTarget = ShiftKey("PreviousTarget", "tab");
             Cancel = Key("Cancel", "escape");
+            BreakFree = Key("BreakFree", "g");
+
+            var slots = new List<InputAction>();
+            foreach (string key in new[] { "1", "2", "3", "4", "5", "6", "r", "f", "c", "v" }) slots.Add(Key("Slot" + (slots.Count + 1), key));
+            foreach (string key in new[] { "1", "2", "3", "4", "5", "6" }) slots.Add(ShiftKey("Slot" + (slots.Count + 1), key));
+            Slots = slots;
             map.Enable();
+        }
+
+        /// <summary>
+        /// The slot pressed this frame, or -1. Shift+1 also counts as 1, so the secondary bar goes first.
+        /// </summary>
+        public int PressedSlot()
+        {
+            for (int i = Slots.Count - 1; i >= 0; i--)
+                if (Slots[i].WasPressedThisFrame()) return i;
+            return -1;
         }
 
         public void Dispose()

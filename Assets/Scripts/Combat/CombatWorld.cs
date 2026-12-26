@@ -18,11 +18,13 @@ namespace FourPillars.Combat
         private readonly Func<float> random;
         private readonly Func<Vector3, Vector3, bool> hasLineOfSight;
         private readonly List<CombatUnit> units = new List<CombatUnit>();
+        private readonly List<Zone> zones = new List<Zone>();
         private readonly List<Effect> effectBuffer = new List<Effect>();
 
         public CombatMath Math { get; }
         public double Now { get; private set; }
         public IReadOnlyList<CombatUnit> Units => units;
+        public IReadOnlyList<Zone> Zones => zones;
         /// <summary>Healing removed by the Crimson Tide, as a fraction. The round sets it.</summary>
         public float Tide;
         /// <summary>Extra range accepted, to make up for network delay.</summary>
@@ -45,7 +47,27 @@ namespace FourPillars.Combat
         {
             var unit = new CombatUnit(name, balance.Class(classId), team, balance);
             units.Add(unit);
+            ClassKits.OnAdded(this, unit);
             return unit;
+        }
+
+        /// <summary>Adds a creature that fights for its owner and dies with it.</summary>
+        public CombatUnit Summon(CombatUnit owner, string name, SummonData data)
+        {
+            var unit = new CombatUnit(name, owner, data, balance) { Position = owner.Position, Forward = owner.Forward };
+            units.Add(unit);
+            return unit;
+        }
+
+        /// <summary>The living summon of a unit, or null.</summary>
+        public CombatUnit SummonOf(CombatUnit owner) => units.Find(u => u.Owner == owner && !u.IsDead && !u.dying);
+
+        public Zone Place(Zone zone)
+        {
+            zone.ArmedAt = Now + zone.ArmTime;
+            zone.EndsAt = Now + zone.Duration;
+            zones.Add(zone);
+            return zone;
         }
 
         public void Tick(float seconds)
@@ -53,6 +75,7 @@ namespace FourPillars.Combat
             Now += seconds;
             // By index: an ability can add a unit in the middle of a tick.
             for (int i = 0; i < units.Count; i++) TickEffects(units[i]);
+            TickZones();
             // Every effect ticks before anyone dies, so two units can fall at once.
             FinishDeaths();
             for (int i = 0; i < units.Count; i++)
@@ -237,6 +260,25 @@ namespace FourPillars.Combat
             }
         }
 
+        private void TickZones()
+        {
+            for (int i = zones.Count - 1; i >= 0; i--)
+            {
+                Zone zone = zones[i];
+                if (Now + Epsilon >= zone.ArmedAt && zone.Triggered != null)
+                {
+                    CombatUnit victim = units.Find(u => IsEnemy(zone.Owner, u) && zone.Contains(u.Position));
+                    if (victim != null)
+                    {
+                        zones.RemoveAt(i);
+                        zone.Triggered(victim);
+                        continue;
+                    }
+                }
+                if (Now + Epsilon >= zone.EndsAt) zones.RemoveAt(i);
+            }
+        }
+
         private void FinishDeaths()
         {
             for (int i = 0; i < units.Count; i++)
@@ -250,6 +292,9 @@ namespace FourPillars.Combat
                 foreach (Effect effect in unit.effects) effect.Active = false;
                 unit.effects.Clear();
                 Raise(CombatEventType.Died, null, unit, null);
+                // Summons come after their owner in the list, so this same pass gets to them.
+                foreach (CombatUnit summon in units)
+                    if (summon.Owner == unit && !summon.IsDead) summon.dying = true;
             }
         }
 

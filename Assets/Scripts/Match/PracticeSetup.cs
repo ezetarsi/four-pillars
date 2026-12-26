@@ -12,6 +12,7 @@ namespace FourPillars.Match
     public sealed class PracticeSetup : MonoBehaviour
     {
         [SerializeField] private Fighter fighterPrefab;
+        [SerializeField] private Fighter houndPrefab;
         [SerializeField] private string playerClass = "cazador";
         [SerializeField] private string rivalClass = "picaro";
         [SerializeField] private Vector3 playerSpawn = new Vector3(0f, 0.1f, -20f);
@@ -26,6 +27,7 @@ namespace FourPillars.Match
         {
             while (!SceneManager.GetSceneByName(SceneNames.ArenaFourPillars).isLoaded) yield return null;
 
+            ArenaNavigation.Build();
             Spawn("Rival", rivalClass, 2, rivalSpawn, Quaternion.Euler(0f, 180f, 0f));
             Player = Spawn("Player", playerClass, 1, playerSpawn, Quaternion.identity).gameObject.AddComponent<PlayerController>();
             Player.Init(GetComponent<CombatRunner>());
@@ -37,7 +39,15 @@ namespace FourPillars.Match
             Fighter fighter = Instantiate(fighterPrefab, position, rotation, transform);
             fighter.name = label;
             CombatWorld world = GetComponent<CombatRunner>().World;
-            fighter.Init(world, world.AddUnit(GameBalance.Current.Class(classId).Name, classId, team));
+            CombatUnit unit = world.AddUnit(GameBalance.Current.Class(classId).Name, classId, team);
+            fighter.Init(world, unit);
+
+            CombatUnit summon = world.SummonOf(unit);
+            if (summon == null) return fighter;
+            Fighter hound = Instantiate(houndPrefab, position + rotation * new Vector3(1.5f, 0f, 0f), rotation, transform);
+            hound.name = label + " hound";
+            hound.Init(world, summon);
+            hound.gameObject.AddComponent<SummonBrain>();
             return fighter;
         }
     }

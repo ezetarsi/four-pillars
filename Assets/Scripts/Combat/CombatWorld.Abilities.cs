@@ -114,7 +114,7 @@ namespace FourPillars.Combat
         {
             if (use.Ability.Target == TargetKind.Self) return CastResult.Started;
             CombatUnit caster = use.Caster;
-            float range = caster.Number(use.Ability, BalanceKeys.Range) + RangeTolerance;
+            float range = caster.RangeOf(use.Ability) + RangeTolerance;
             if (use.Ability.Target == TargetKind.Ground)
             {
                 Vector3 chest = Vector3.up * CombatRules.ChestHeight;

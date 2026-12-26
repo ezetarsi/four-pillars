@@ -15,6 +15,33 @@ namespace FourPillars.Combat
         internal int PulsesDone;
     }
 
+    /// <summary>A movement that is not walking.</summary>
+    public readonly struct Leap
+    {
+        public readonly Vector3 Displacement;
+        public readonly float Seconds;
+
+        public Leap(Vector3 displacement, float seconds)
+        {
+            Displacement = displacement;
+            Seconds = seconds;
+        }
+    }
+
+    /// <summary>What makes a summon different from its owner.</summary>
+    public readonly struct SummonData
+    {
+        /// <summary>Damage of each attack, times the owner's Power.</summary>
+        public readonly float AttackPower;
+        public readonly float AttackInterval;
+
+        public SummonData(float attackPower, float attackInterval)
+        {
+            AttackPower = attackPower;
+            AttackInterval = attackInterval;
+        }
+    }
+
     /// <summary>State of one fighter. CombatWorld changes it; the rest of the game reads it.</summary>
     public sealed class CombatUnit
     {
@@ -27,9 +54,14 @@ namespace FourPillars.Combat
         internal bool dying;
 
         private readonly Values stats;
+        private readonly float baseCrit, baseHaste, baseAttackRange, baseAttackInterval, baseRegen;
 
         public string Name { get; }
         public ClassData Class { get; }
+        /// <summary>Who summoned it. Null on a player.</summary>
+        public CombatUnit Owner { get; }
+        /// <summary>What it can use, in the order of the class.</summary>
+        public IReadOnlyList<AbilityDefinition> Abilities { get; }
         public int Team { get; }
 
         // Set by whoever moves the unit.
@@ -37,6 +69,8 @@ namespace FourPillars.Combat
         public Vector3 Forward = Vector3.forward;
         /// <summary>Walking or in the air: cancels casts.</summary>
         public bool IsMoving;
+        /// <summary>A jump or pull that an ability asked for. The body takes it and makes it, stopping at walls.</summary>
+        public Leap? PendingLeap;
 
         public CombatUnit Target;
         /// <summary>Turn to the target by itself when using an ability or attacking.</summary>
@@ -59,17 +93,52 @@ namespace FourPillars.Combat
             diminishing = new DiminishingReturns(balance);
             MaxHealth = Health = stats.Get(BalanceKeys.Health);
             MaxResource = Resource = stats.Get(BalanceKeys.MaxResource);
+            Power = stats.Get(BalanceKeys.Power);
+            AttackDamage = stats.Get(BalanceKeys.AttackDamage);
+            baseCrit = stats.GetFraction(BalanceKeys.CritChance);
+            baseHaste = stats.GetFraction(BalanceKeys.Haste);
+            baseAttackRange = stats.Get(BalanceKeys.AttackRange);
+            baseAttackInterval = stats.Get(BalanceKeys.AttackInterval);
+            baseRegen = stats.Get(BalanceKeys.ResourceRegen);
+            Abilities = ClassKits.Create(balance, data.Id);
         }
 
-        public float Power => stats.Get(BalanceKeys.Power);
-        public float CritChance => stats.GetFraction(BalanceKeys.CritChance);
-        public float Haste => stats.GetFraction(BalanceKeys.Haste) + Sum(e => e.HasteBonus);
+        /// <summary>A summon. From its owner it only gets part of the health, the Armor and the Resistance.</summary>
+        internal CombatUnit(string name, CombatUnit owner, SummonData data, Balance balance)
+        {
+            Name = name;
+            Class = owner.Class;
+            Owner = owner;
+            Team = owner.Team;
+            stats = owner.stats;
+            diminishing = new DiminishingReturns(balance);
+            MaxHealth = Health = owner.MaxHealth * CombatRules.SummonHealth;
+            AttackDamage = owner.Power * data.AttackPower;
+            baseCrit = balance.General.GetFraction(BalanceKeys.CritChance);
+            baseAttackRange = balance.General.Get(BalanceKeys.MeleeRange);
+            baseAttackInterval = data.AttackInterval;
+            Abilities = Array.Empty<AbilityDefinition>();
+        }
+
+        public float Power { get; }
+        public float AttackDamage { get; }
+        public float CritChance => baseCrit;
+        public float Haste => baseHaste + Sum(e => e.HasteBonus);
         public float BaseSpeed => stats.Get(BalanceKeys.MoveSpeed);
-        public float AttackRange => stats.Get(BalanceKeys.AttackRange);
-        public float AttackDamage => stats.Get(BalanceKeys.AttackDamage);
-        public float ResourceRegen => stats.Get(BalanceKeys.ResourceRegen) * (1f + Sum(e => e.ResourceRegenBonus));
-        public float AttackInterval =>
-            CombatMath.WithHaste(stats.Get(BalanceKeys.AttackInterval), Haste) / (1f + Sum(e => e.AttackSpeedBonus));
+        public float AttackRange => baseAttackRange + Sum(e => e.RangeBonus);
+        public float ResourceRegen => baseRegen * (1f + Sum(e => e.ResourceRegenBonus));
+        public float AttackInterval => CombatMath.WithHaste(baseAttackInterval, Haste) / (1f + Sum(e => e.AttackSpeedBonus));
+
+        /// <summary>How far an ability on an enemy reaches.</summary>
+        public float RangeOf(AbilityDefinition ability) =>
+            Number(ability, BalanceKeys.Range) + (ability.Target == TargetKind.Enemy ? Sum(e => e.RangeBonus) : 0f);
+
+        public AbilityDefinition Ability(string id)
+        {
+            foreach (AbilityDefinition ability in Abilities)
+                if (ability.Id == id) return ability;
+            throw new KeyNotFoundException($"{Name} does not have '{id}'.");
+        }
 
         public bool CanAct => !IsDead && !effects.Exists(e => e.Incapacitates);
         public bool CanMove => CanAct && !Has(ControlCategory.Root);

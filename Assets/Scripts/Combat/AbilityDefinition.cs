@@ -25,6 +25,9 @@ namespace FourPillars.Combat
         /// <summary>Hits the target with the ability's damage. In a channel, with one pulse of it.</summary>
         public float Hit(float multiplier = 1f, DamageModifiers modifiers = default) =>
             World.DealDamage(Caster, Target, Amount(BalanceKeys.Damage) * multiplier / PulseCount, Ability.School, Ability.Id, modifiers);
+
+        /// <summary>Puts an effect on the target.</summary>
+        public bool Apply(Effect effect) => World.ApplyEffect(Caster, Target, effect);
     }
 
     /// <summary>How an ability behaves. Its numbers are in balance.json.</summary>

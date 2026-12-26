@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FourPillars.Presentation
 {
-    /// <summary>Capsule with the color of its class. It goes away with the real models.</summary>
+    /// <summary>Simple shape with the color of its class, or of the hound. It goes away with the real models.</summary>
     public sealed class PlaceholderModel : MonoBehaviour
     {
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
@@ -13,7 +13,7 @@ namespace FourPillars.Presentation
             Fighter fighter = GetComponentInParent<Fighter>();
             if (fighter == null || fighter.Unit == null) return;
             var block = new MaterialPropertyBlock();
-            block.SetColor(BaseColor, ColorOf(fighter.Unit.Class.Id));
+            block.SetColor(BaseColor, fighter.Unit.Owner != null ? (Color)new Color32(0x7C, 0x8C, 0x7E, 0xFF) : ColorOf(fighter.Unit.Class.Id));
             foreach (Renderer part in GetComponentsInChildren<Renderer>()) part.SetPropertyBlock(block);
         }
 
