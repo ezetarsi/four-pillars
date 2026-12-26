@@ -8,7 +8,8 @@
         "FourPillars.Net",
         "FourPillars.Presentation",
         "FourPillars.UI",
-        "FourPillars.Training"
+        "FourPillars.Training",
+        "FourPillars.VfxShowcase"
     ],
     "autoReferenced": true,
     "includePlatforms": [
