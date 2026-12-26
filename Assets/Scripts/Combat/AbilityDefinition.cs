@@ -1,0 +1,53 @@
+using System;
+using FourPillars.Core;
+using UnityEngine;
+
+namespace FourPillars.Combat
+{
+    /// <summary>One use of an ability, as its behaviour sees it.</summary>
+    public sealed class AbilityUse
+    {
+        public CombatWorld World { get; internal set; }
+        public AbilityDefinition Ability { get; internal set; }
+        public CombatUnit Caster { get; internal set; }
+        /// <summary>The caster itself on a self ability. Null on a ground one.</summary>
+        public CombatUnit Target { get; internal set; }
+        public Vector3 Point { get; internal set; }
+        /// <summary>Pulses of a channel. 1 when it is not one.</summary>
+        public int PulseCount { get; internal set; } = 1;
+
+        /// <summary>A number of this ability for this caster.</summary>
+        public float Number(string key) => Caster.Number(Ability, key);
+
+        /// <summary>Damage, healing or absorb of the whole ability.</summary>
+        public float Amount(string kind) => Caster.Amount(Ability, kind);
+
+        /// <summary>Hits the target with the ability's damage. In a channel, with one pulse of it.</summary>
+        public float Hit(float multiplier = 1f, DamageModifiers modifiers = default) =>
+            World.DealDamage(Caster, Target, Amount(BalanceKeys.Damage) * multiplier / PulseCount, Ability.School, Ability.Id, modifiers);
+    }
+
+    /// <summary>How an ability behaves. Its numbers are in balance.json.</summary>
+    public sealed class AbilityDefinition
+    {
+        public AbilityData Data { get; }
+        public string Id => Data.Id;
+
+        public School School = School.None;
+        public TargetKind Target = TargetKind.Enemy;
+        public bool OffGlobalCooldown;
+        public bool CastWhileMoving;
+        /// <summary>Uses the duration as a channel with pulses instead of a cast time.</summary>
+        public bool Channeled;
+        /// <summary>Not usable while disarmed.</summary>
+        public bool WeaponAttack;
+        /// <summary>Moves the caster, so roots stop it.</summary>
+        public bool Moves;
+        /// <summary>Extra requirement, checked before starting.</summary>
+        public Func<AbilityUse, bool> Condition;
+        /// <summary>Runs when the cast ends, at once if instant, or on each pulse of a channel.</summary>
+        public Action<AbilityUse> Resolve;
+
+        public AbilityDefinition(AbilityData data) => Data = data;
+    }
+}

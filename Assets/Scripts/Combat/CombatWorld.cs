@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using FourPillars.Core;
+using UnityEngine;
+
+namespace FourPillars.Combat
+{
+    /// <summary>
+    /// Runs a fight. It only advances with Tick, and only the server ticks it.
+    /// This part has damage, healing and effects; the other one, abilities.
+    /// </summary>
+    public sealed partial class CombatWorld
+    {
+        // Ticks and casts that end "now" must not wait a frame because of rounding.
+        private const double Epsilon = 1e-6;
+
+        private readonly Balance balance;
+        private readonly Func<float> random;
+        private readonly Func<Vector3, Vector3, bool> hasLineOfSight;
+        private readonly List<CombatUnit> units = new List<CombatUnit>();
+        private readonly List<Effect> effectBuffer = new List<Effect>();
+
+        public CombatMath Math { get; }
+        public double Now { get; private set; }
+        public IReadOnlyList<CombatUnit> Units => units;
+        /// <summary>Healing removed by the Crimson Tide, as a fraction. The round sets it.</summary>
+        public float Tide;
+        /// <summary>Extra range accepted, to make up for network delay.</summary>
+        public float RangeTolerance;
+
+        public event Action<CombatEvent> Happened;
+
+        /// <param name="random">From 0 to 1. Only criticals use it.</param>
+        /// <param name="hasLineOfSight">Between two points at chest height.</param>
+        public CombatWorld(Balance balance, Func<float> random, Func<Vector3, Vector3, bool> hasLineOfSight)
+        {
+            this.balance = balance;
+            this.random = random;
+            this.hasLineOfSight = hasLineOfSight;
+            Math = new CombatMath(balance);
+            queueWindow = balance.General.Get(BalanceKeys.QueueWindow);
+        }
+
+        public CombatUnit AddUnit(string name, string classId, int team)
+        {
+            var unit = new CombatUnit(name, balance.Class(classId), team, balance);
+            units.Add(unit);
+            return unit;
+        }
+
+        public void Tick(float seconds)
+        {
+            Now += seconds;
+            // By index: an ability can add a unit in the middle of a tick.
+            for (int i = 0; i < units.Count; i++) TickEffects(units[i]);
+            // Every effect ticks before anyone dies, so two units can fall at once.
+            FinishDeaths();
+            for (int i = 0; i < units.Count; i++)
+            {
+                CombatUnit unit = units[i];
+                if (unit.IsDead) continue;
+                unit.Resource = Mathf.Min(unit.MaxResource, unit.Resource + unit.ResourceRegen * seconds);
+                TickCast(unit);
+                TickQueue(unit);
+                TickAutoAttack(unit);
+            }
+            FinishDeaths();
+        }
+
+        public float MoveSpeed(CombatUnit unit) =>
+            Math.MoveSpeed(unit.BaseSpeed * (1f + unit.Sum(e => e.SpeedBonus)), unit.Sum(e => e.Slow));
+
+        /// <summary>Applies the attacker's and target's bonuses to a base amount. Returns the damage done, shields included.</summary>
+        public float DealDamage(CombatUnit source, CombatUnit target, float baseAmount, School school, string id,
+            DamageModifiers modifiers = default, bool trueDamage = false)
+        {
+            if (target.IsDead || target.dying) return 0f;
+            if (IsImmune(target, school))
+            {
+                Raise(CombatEventType.Immune, source, target, id);
+                return 0f;
+            }
+
+            modifiers.Bonus += source.Sum(e => e.DamageBonus);
+            modifiers.ConditionalTalentBonus += source.Sum(e => e.ConditionalTalentBonus);
+            modifiers.Reduction += target.Sum(e => e.DamageReduction);
+            modifiers.Mitigation = trueDamage ? 0f : target.Mitigation(school);
+            modifiers.Critical |= random() < source.CritChance;
+            float damage = Math.Damage(baseAmount, modifiers);
+            if (damage <= 0f) return 0f;
+
+            float left = AbsorbDamage(source, target, damage, id);
+            target.Health = Mathf.Max(0f, target.Health - left);
+            if (left > 0f) Raise(CombatEventType.Damage, source, target, id, left, modifiers.Critical);
+
+            if (target.Health <= 0f) target.dying = true;
+            else BreakControls(target, damage);
+            return damage;
+        }
+
+        public float Heal(CombatUnit source, CombatUnit target, float baseAmount, string id)
+        {
+            if (target.IsDead || target.dying) return 0f;
+            bool critical = random() < source.CritChance;
+            float amount = Math.Healing(baseAmount, 0f, critical, Tide, target.Sum(e => e.HealingReduction));
+            amount = Mathf.Min(amount, target.MaxHealth - target.Health);
+            target.Health += amount;
+            if (amount > 0f) Raise(CombatEventType.Healing, source, target, id, amount, critical);
+            return amount;
+        }
+
+        /// <summary>Adds to the resource, or takes from it if negative.</summary>
+        public void AddResource(CombatUnit unit, float amount) =>
+            unit.Resource = Mathf.Clamp(unit.Resource + amount, 0f, unit.MaxResource);
+
+        /// <returns>False if the target is dead or immune.</returns>
+        public bool ApplyEffect(CombatUnit source, CombatUnit target, Effect effect)
+        {
+            if (effect.Target != null) throw new InvalidOperationException($"Effect '{effect.Id}' was already applied. Create a new one.");
+            if (target.IsDead || target.dying) return false;
+
+            float duration = effect.Duration;
+            bool immune = effect.Harmful && IsImmune(target, effect.School);
+            if (!immune && effect.Control is ControlCategory category)
+            {
+                duration = target.effects.Exists(e => e.ImmuneToControl) ? 0f : target.diminishing.Apply(category, duration, Now);
+                immune = duration <= 0f;
+            }
+            if (immune)
+            {
+                Raise(CombatEventType.Immune, source, target, effect.Id);
+                return false;
+            }
+
+            // The new one counts for diminishing returns already, so the old one leaves without resetting them.
+            Effect previous = target.Find(effect.Id, source);
+            if (previous != null) Detach(previous);
+
+            effect.Source = source;
+            effect.Target = target;
+            effect.StartedAt = Now;
+            effect.EndsAt = Now + duration;
+            effect.Active = true;
+            if (effect.PeriodicDamage > 0f || effect.PeriodicHealing > 0f)
+                effect.TickCount = Mathf.Max(1, Mathf.FloorToInt(duration / effect.TickInterval + 0.001f));
+            target.effects.Add(effect);
+            Raise(CombatEventType.EffectApplied, source, target, effect.Id, duration);
+
+            CancelCastIfControlled(target, effect);
+            return true;
+        }
+
+        public void RemoveEffect(Effect effect)
+        {
+            if (!effect.Active) return;
+            Detach(effect);
+            if (effect.Control is ControlCategory category && !effect.Target.Has(category))
+                effect.Target.diminishing.EndedEarly(category, Now);
+        }
+
+        /// <summary>Removes harmful effects of one type. Bleeds and physical effects cannot be dispelled.</summary>
+        /// <returns>How many it removed.</returns>
+        public int Dispel(CombatUnit target, DispelType type)
+        {
+            if (type == DispelType.Physical || type == DispelType.Bleed) return 0;
+            return RemoveWhere(target, e => e.Harmful && e.DispelType == type);
+        }
+
+        /// <summary>Usable while controlled: removes every control and gives a moment of immunity to them.</summary>
+        public CastResult BreakFree(CombatUnit unit)
+        {
+            if (unit.IsDead) return CastResult.Dead;
+            if (CooldownLeft(unit, CombatRules.BreakFreeId) > 0f) return CastResult.OnCooldown;
+            unit.cooldowns[CombatRules.BreakFreeId] = Now + CombatRules.BreakFreeCooldown;
+            RemoveWhere(unit, e => e.Control != null);
+            ApplyEffect(unit, unit, new Effect(CombatRules.BreakFreeId, CombatRules.BreakFreeImmunity) { ImmuneToControl = true });
+            return CastResult.Started;
+        }
+
+        private static bool IsImmune(CombatUnit target, School school) => target.effects.Exists(e =>
+            e.ImmuneToDamage || (e.ImmuneToSpells && school != School.Physical && school != School.None));
+
+        private int RemoveWhere(CombatUnit unit, Predicate<Effect> match)
+        {
+            List<Effect> found = unit.effects.FindAll(match);
+            foreach (Effect effect in found) RemoveEffect(effect);
+            return found.Count;
+        }
+
+        private void Detach(Effect effect)
+        {
+            effect.Active = false;
+            effect.Target.effects.Remove(effect);
+            Raise(CombatEventType.EffectRemoved, effect.Source, effect.Target, effect.Id);
+            effect.Ended?.Invoke(effect);
+        }
+
+        /// <summary>The oldest shield goes first.</summary>
+        private float AbsorbDamage(CombatUnit source, CombatUnit target, float damage, string id)
+        {
+            float left = damage;
+            foreach (Effect shield in target.effects.FindAll(e => e.Absorb > 0f))
+            {
+                float used = Mathf.Min(shield.Absorb, left);
+                shield.Absorb -= used;
+                left -= used;
+                if (shield.Absorb <= 0f) RemoveEffect(shield);
+                if (left <= 0f) break;
+            }
+            if (left < damage) Raise(CombatEventType.Absorbed, source, target, id, damage - left);
+            return left;
+        }
+
+        private void BreakControls(CombatUnit unit, float damage)
+        {
+            foreach (Effect effect in unit.effects) effect.DamageSinceStart += damage;
+            RemoveWhere(unit, e => e.BrokenByDamage(unit.MaxHealth));
+        }
+
+        private void TickEffects(CombatUnit unit)
+        {
+            if (unit.IsDead) return;
+            effectBuffer.Clear();
+            effectBuffer.AddRange(unit.effects);
+            foreach (Effect effect in effectBuffer)
+            {
+                while (effect.Active && effect.TicksDone < effect.TickCount
+                       && Now + Epsilon >= effect.StartedAt + (effect.TicksDone + 1) * (double)effect.TickInterval)
+                {
+                    effect.TicksDone++;
+                    if (effect.PeriodicDamage > 0f)
+                        DealDamage(effect.Source, unit, effect.PeriodicDamage / effect.TickCount, effect.School, effect.Id);
+                    if (effect.PeriodicHealing > 0f)
+                        Heal(effect.Source, unit, effect.PeriodicHealing / effect.TickCount, effect.Id);
+                }
+                if (effect.Active && Now + Epsilon >= effect.EndsAt) Detach(effect);
+            }
+        }
+
+        private void FinishDeaths()
+        {
+            for (int i = 0; i < units.Count; i++)
+            {
+                CombatUnit unit = units[i];
+                if (!unit.dying) continue;
+                unit.dying = false;
+                unit.IsDead = true;
+                unit.Cast = null;
+                unit.queued = null;
+                foreach (Effect effect in unit.effects) effect.Active = false;
+                unit.effects.Clear();
+                Raise(CombatEventType.Died, null, unit, null);
+            }
+        }
+
+        private void Raise(CombatEventType type, CombatUnit source, CombatUnit target, string id, float amount = 0f, bool critical = false) =>
+            Happened?.Invoke(new CombatEvent(type, Now, source, target, id, amount, critical));
+    }
+}

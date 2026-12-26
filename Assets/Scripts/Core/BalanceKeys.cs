@@ -12,6 +12,7 @@ namespace FourPillars.Core
         public const string SecondControl = "control_segunda_vez";
         public const string ThirdControl = "control_tercera_vez";
         public const string ControlReset = "control_reinicio";
+        public const string QueueWindow = "ventana_encolado";
         public const string TideStart = "arena_menos_curacion_inicio";
         public const string TideRate = "arena_menos_curacion";
 
@@ -24,11 +25,22 @@ namespace FourPillars.Core
         public const string Haste = "celeridad";
         public const string AttackDamage = "dano_ataque";
         public const string AttackInterval = "velocidad_ataque";
+        public const string AttackRange = "alcance_ataque";
+        public const string MoveSpeed = "velocidad_movimiento";
+        public const string MaxResource = "recurso_maximo";
+        public const string ResourceRegen = "regeneracion_recurso";
 
         // Abilities. The amount is the flat value plus the "_poder" one times Power.
         public const string Damage = "dano";
         public const string Healing = "curacion";
         public const string Absorb = "absorcion";
         public const string PowerSuffix = "_poder";
+        public const string Cost = "costo";
+        public const string Range = "alcance";
+        public const string Radius = "radio";
+        public const string CastTime = "lanzamiento";
+        public const string Cooldown = "enfriamiento";
+        public const string Duration = "duracion";
+        public const string Interval = "intervalo";
     }
 }

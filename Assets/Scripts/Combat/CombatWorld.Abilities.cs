@@ -1,0 +1,268 @@
+using FourPillars.Core;
+using UnityEngine;
+
+namespace FourPillars.Combat
+{
+    public sealed partial class CombatWorld
+    {
+        private readonly float queueWindow;
+
+        /// <summary>Asks to use an ability. On anything but Started or Queued nothing changed.</summary>
+        /// <param name="target">For an enemy ability. Without it, the unit's own target.</param>
+        public CastResult Use(CombatUnit caster, AbilityDefinition ability, CombatUnit target = null, Vector3 point = default)
+        {
+            var use = new AbilityUse
+            {
+                World = this,
+                Ability = ability,
+                Caster = caster,
+                Target = ability.Target == TargetKind.Self ? caster : ability.Target == TargetKind.Enemy ? target ?? caster.Target : null,
+                Point = point
+            };
+
+            CastResult result = Check(use);
+            if ((result == CastResult.GlobalCooldown || result == CastResult.Busy) && WaitFor(caster) <= queueWindow)
+            {
+                caster.queued = use;
+                return CastResult.Queued;
+            }
+            if (result == CastResult.Started) Begin(use);
+            return result;
+        }
+
+        public float CooldownLeft(CombatUnit unit, string abilityId) =>
+            unit.cooldowns.TryGetValue(abilityId, out double endsAt) ? Remaining(endsAt) : 0f;
+
+        public float GlobalCooldownLeft(CombatUnit unit) => Remaining(unit.globalCooldownEndsAt);
+
+        /// <summary>Seconds left of an interruption on a school.</summary>
+        public float SchoolLockLeft(CombatUnit unit, School school) => Remaining(unit.schoolLocks[(int)school]);
+
+        /// <summary>Cuts what the target is casting and locks that school. Does nothing if it is not casting.</summary>
+        public bool Interrupt(CombatUnit source, CombatUnit target, float lockSeconds)
+        {
+            if (target.Cast == null) return false;
+            AbilityDefinition ability = target.Cast.Ability;
+            target.Cast = null;
+            target.queued = null;
+            if (ability.School != School.None)
+                target.schoolLocks[(int)ability.School] = System.Math.Max(target.schoolLocks[(int)ability.School], Now + lockSeconds);
+            Raise(CombatEventType.Interrupted, source, target, ability.Id, lockSeconds);
+            return true;
+        }
+
+        public void CancelCast(CombatUnit unit)
+        {
+            unit.queued = null;
+            if (unit.Cast == null) return;
+            string id = unit.Cast.Ability.Id;
+            unit.Cast = null;
+            Raise(CombatEventType.CastCancelled, unit, unit, id);
+        }
+
+        public bool HasLineOfSight(CombatUnit from, CombatUnit to)
+        {
+            Vector3 chest = Vector3.up * CombatRules.ChestHeight;
+            return hasLineOfSight(from.Position + chest, to.Position + chest);
+        }
+
+        public static bool IsInFront(CombatUnit unit, Vector3 point)
+        {
+            Vector3 direction = Vector3.ProjectOnPlane(point - unit.Position, Vector3.up);
+            return direction.sqrMagnitude < 0.0001f
+                || Vector3.Angle(Vector3.ProjectOnPlane(unit.Forward, Vector3.up), direction) <= CombatRules.FrontConeDegrees / 2f;
+        }
+
+        private float Remaining(double time) => time - Now <= Epsilon ? 0f : (float)(time - Now);
+
+        private float WaitFor(CombatUnit unit)
+        {
+            float cast = unit.Cast == null ? 0f : Remaining(unit.Cast.EndsAt);
+            return Mathf.Max(cast, GlobalCooldownLeft(unit));
+        }
+
+        private CastResult Check(AbilityUse use)
+        {
+            CombatUnit caster = use.Caster;
+            AbilityDefinition ability = use.Ability;
+            bool isSpell = ability.School != School.None && ability.School != School.Physical;
+            float castTime = caster.Number(ability, BalanceKeys.CastTime);
+
+            if (caster.IsDead || caster.dying) return CastResult.Dead;
+            if (!caster.CanAct) return CastResult.Controlled;
+            if (ability.Moves && !caster.CanMove) return CastResult.Rooted;
+            if (isSpell && caster.Has(ControlCategory.Silence)) return CastResult.Silenced;
+            if (ability.WeaponAttack && caster.Has(ControlCategory.Disarm)) return CastResult.Disarmed;
+            if (ability.School != School.None && SchoolLockLeft(caster, ability.School) > 0f) return CastResult.SchoolLocked;
+            if (caster.Number(ability, BalanceKeys.Cost) > caster.Resource) return CastResult.NotEnoughResource;
+
+            CastResult target = CheckTarget(use);
+            if (target != CastResult.Started) return target;
+            if (ability.Condition != null && !ability.Condition(use)) return CastResult.NotAllowed;
+            if (caster.IsMoving && !ability.CastWhileMoving && (ability.Channeled || castTime > 0f)) return CastResult.Moving;
+
+            // A cooldown that ends with the wait does not stop the queue.
+            float cooldown = CooldownLeft(caster, ability.Id);
+            if (cooldown > 0f && (ability.OffGlobalCooldown || cooldown > WaitFor(caster))) return CastResult.OnCooldown;
+            bool isInstantExtra = ability.OffGlobalCooldown && !ability.Channeled && castTime <= 0f;
+            if (caster.Cast != null && !isInstantExtra) return CastResult.Busy;
+            if (!ability.OffGlobalCooldown && GlobalCooldownLeft(caster) > 0f) return CastResult.GlobalCooldown;
+            return CastResult.Started;
+        }
+
+        private CastResult CheckTarget(AbilityUse use)
+        {
+            if (use.Ability.Target == TargetKind.Self) return CastResult.Started;
+            CombatUnit caster = use.Caster;
+            float range = caster.Number(use.Ability, BalanceKeys.Range) + RangeTolerance;
+            if (use.Ability.Target == TargetKind.Ground)
+            {
+                Vector3 chest = Vector3.up * CombatRules.ChestHeight;
+                if (Vector3.Distance(caster.Position, use.Point) > range) return CastResult.OutOfRange;
+                return hasLineOfSight(caster.Position + chest, use.Point + chest) ? CastResult.Started : CastResult.NoLineOfSight;
+            }
+
+            if (!IsEnemy(caster, use.Target)) return CastResult.NoTarget;
+            if (Vector3.Distance(caster.Position, use.Target.Position) > range) return CastResult.OutOfRange;
+            if (!caster.AutoFace && !IsInFront(caster, use.Target.Position)) return CastResult.NotInFront;
+            return HasLineOfSight(caster, use.Target) ? CastResult.Started : CastResult.NoLineOfSight;
+        }
+
+        private static bool IsEnemy(CombatUnit unit, CombatUnit other) =>
+            other != null && !other.IsDead && !other.dying && other.Team != unit.Team;
+
+        private void Begin(AbilityUse use)
+        {
+            CombatUnit caster = use.Caster;
+            AbilityDefinition ability = use.Ability;
+            Face(caster, use);
+            if (!ability.OffGlobalCooldown)
+            {
+                caster.queued = null;
+                caster.globalCooldownEndsAt = Now + Math.GlobalCooldown(caster.Haste);
+            }
+
+            if (ability.Channeled)
+            {
+                float duration = caster.Number(ability, BalanceKeys.Duration);
+                use.PulseCount = Mathf.Max(1, Mathf.RoundToInt(duration / ability.Data.Values.Get(BalanceKeys.Interval)));
+                Pay(use);
+                caster.Cast = new Cast { Use = use, StartedAt = Now, EndsAt = Now + duration };
+                Raise(CombatEventType.CastStarted, caster, use.Target, ability.Id, duration);
+                return;
+            }
+
+            float castTime = CombatMath.WithHaste(caster.Number(ability, BalanceKeys.CastTime), caster.Haste);
+            if (castTime <= 0f)
+            {
+                Finish(use);
+                return;
+            }
+            caster.Cast = new Cast { Use = use, StartedAt = Now, EndsAt = Now + castTime };
+            Raise(CombatEventType.CastStarted, caster, use.Target, ability.Id, castTime);
+        }
+
+        private void Finish(AbilityUse use)
+        {
+            Pay(use);
+            Raise(CombatEventType.CastFinished, use.Caster, use.Target, use.Ability.Id);
+            use.Ability.Resolve?.Invoke(use);
+        }
+
+        private void Pay(AbilityUse use)
+        {
+            AddResource(use.Caster, -use.Number(BalanceKeys.Cost));
+            float cooldown = use.Number(BalanceKeys.Cooldown);
+            if (cooldown > 0f) use.Caster.cooldowns[use.Ability.Id] = Now + cooldown;
+        }
+
+        private static void Face(CombatUnit unit, AbilityUse use)
+        {
+            if (use.Ability.Target == TargetKind.Enemy) FaceTo(unit, use.Target.Position);
+        }
+
+        private static void FaceTo(CombatUnit unit, Vector3 point)
+        {
+            Vector3 direction = Vector3.ProjectOnPlane(point - unit.Position, Vector3.up);
+            if (unit.AutoFace && direction.sqrMagnitude > 0.0001f && !IsInFront(unit, point)) unit.Forward = direction.normalized;
+        }
+
+        private void TickCast(CombatUnit unit)
+        {
+            Cast cast = unit.Cast;
+            if (cast == null) return;
+            if (unit.IsMoving && !cast.Ability.CastWhileMoving)
+            {
+                CancelCast(unit);
+                return;
+            }
+
+            if (cast.Ability.Channeled) TickChannel(unit, cast);
+            else if (Now + Epsilon >= cast.EndsAt)
+            {
+                unit.Cast = null;
+                if (StillValid(cast.Use)) Finish(cast.Use);
+                else Raise(CombatEventType.CastCancelled, unit, cast.Use.Target, cast.Ability.Id);
+            }
+        }
+
+        private void TickChannel(CombatUnit unit, Cast cast)
+        {
+            double interval = (cast.EndsAt - cast.StartedAt) / cast.Use.PulseCount;
+            while (unit.Cast == cast && Now + Epsilon >= cast.StartedAt + (cast.PulsesDone + 1) * interval)
+            {
+                if (!StillValid(cast.Use))
+                {
+                    CancelCast(unit);
+                    return;
+                }
+                cast.PulsesDone++;
+                Raise(CombatEventType.ChannelPulse, unit, cast.Use.Target, cast.Ability.Id);
+                cast.Ability.Resolve?.Invoke(cast.Use);
+                if (cast.PulsesDone < cast.Use.PulseCount || unit.Cast != cast) continue;
+                unit.Cast = null;
+                Raise(CombatEventType.CastFinished, unit, cast.Use.Target, cast.Ability.Id);
+            }
+        }
+
+        /// <summary>A target that died or went behind a pillar makes the cast fail when it ends.</summary>
+        private bool StillValid(AbilityUse use) => use.Ability.Target != TargetKind.Enemy
+            || (IsEnemy(use.Caster, use.Target) && HasLineOfSight(use.Caster, use.Target));
+
+        private void TickQueue(CombatUnit unit)
+        {
+            if (unit.queued == null || unit.Cast != null || GlobalCooldownLeft(unit) > 0f) return;
+            AbilityUse use = unit.queued;
+            unit.queued = null;
+            if (Check(use) == CastResult.Started) Begin(use);
+        }
+
+        /// <summary>Keeps going during casts. It leaves incapacitated and disoriented targets alone so it does not free them.</summary>
+        private void TickAutoAttack(CombatUnit unit)
+        {
+            CombatUnit target = unit.Target;
+            if (Now + Epsilon < unit.nextAttackAt || !unit.CanAct || unit.Has(ControlCategory.Disarm) || !IsEnemy(unit, target)) return;
+            if (target.Has(ControlCategory.Incapacitate) || target.Has(ControlCategory.Disorient)) return;
+            if (Vector3.Distance(unit.Position, target.Position) > unit.AttackRange + RangeTolerance) return;
+            FaceTo(unit, target.Position);
+            if (!IsInFront(unit, target.Position) || !HasLineOfSight(unit, target)) return;
+
+            unit.nextAttackAt = Now + unit.AttackInterval;
+            DealDamage(unit, target, unit.AttackDamage, School.Physical, CombatRules.AutoAttackId);
+        }
+
+        private void CancelCastIfControlled(CombatUnit unit, Effect effect)
+        {
+            if (effect.Incapacitates)
+            {
+                CancelCast(unit);
+                return;
+            }
+            if (unit.Cast == null) return;
+            School school = unit.Cast.Ability.School;
+            bool silenced = effect.Control == ControlCategory.Silence && school != School.None && school != School.Physical;
+            bool disarmed = effect.Control == ControlCategory.Disarm && unit.Cast.Ability.WeaponAttack;
+            if (silenced || disarmed) CancelCast(unit);
+        }
+    }
+}
