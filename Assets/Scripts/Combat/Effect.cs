@@ -31,6 +31,10 @@ namespace FourPillars.Combat
         public float RangeBonus;
         /// <summary>The target stays visible even in stealth.</summary>
         public bool Marks;
+        /// <summary>Hides the unit until it is hit or attacks.</summary>
+        public bool Stealth;
+        /// <summary>Seconds from the start in which damage does not end the stealth.</summary>
+        public float StealthHolds;
         /// <summary>Damage left to absorb.</summary>
         public float Absorb;
 

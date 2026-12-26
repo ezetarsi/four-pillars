@@ -15,6 +15,8 @@ namespace FourPillars.Combat
         public Vector3 Point { get; internal set; }
         /// <summary>Pulses of a channel. 1 when it is not one.</summary>
         public int PulseCount { get; internal set; } = 1;
+        /// <summary>The caster was in stealth when it started.</summary>
+        public bool FromStealth { get; internal set; }
 
         /// <summary>A number of this ability for this caster.</summary>
         public float Number(string key) => Caster.Number(Ability, key);
@@ -46,6 +48,8 @@ namespace FourPillars.Combat
         public bool WeaponAttack;
         /// <summary>Moves the caster, so roots stop it.</summary>
         public bool Moves;
+        /// <summary>Using it on an enemy does not reveal the caster.</summary>
+        public bool KeepsStealth;
         /// <summary>Extra requirement, checked before starting.</summary>
         public Func<AbilityUse, bool> Condition;
         /// <summary>Runs when the cast ends, at once if instant, or on each pulse of a channel.</summary>

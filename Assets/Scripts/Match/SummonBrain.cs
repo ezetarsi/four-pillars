@@ -24,7 +24,7 @@ namespace FourPillars.Match
             CombatUnit unit = fighter.Unit;
             if (unit == null) return;
             CombatUnit prey = unit.Owner.Target;
-            unit.Target = TargetSelector.CanTarget(unit, prey) ? prey : null;
+            unit.Target = CombatWorld.CanTarget(unit, prey) ? prey : null;
 
             CombatUnit goal = unit.Target ?? unit.Owner;
             float distance = unit.Target == null ? FollowDistance : AttackDistance;

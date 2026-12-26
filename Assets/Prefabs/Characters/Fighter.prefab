@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 910534803033971132}
   - component: {fileID: 5992162857061830936}
   - component: {fileID: 8771294211645171374}
+  - component: {fileID: 8961387813669389807}
   m_Layer: 0
   m_Name: Fighter
   m_TagString: Untagged
@@ -72,6 +73,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: FourPillars.Match::FourPillars.Match.Fighter
   MoveInput: {x: 0, y: 0}
+--- !u!114 &8961387813669389807
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 973771812554571509}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5cb2415c4fe99a44e8d3798aa9fbc85c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: FourPillars.Presentation::FourPillars.Presentation.StealthView
 --- !u!1 &4276207715077615670
 GameObject:
   m_ObjectHideFlags: 0

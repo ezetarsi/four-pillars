@@ -12,6 +12,9 @@ namespace FourPillars.Match
         // A longer press, or one that moves, is a camera drag.
         private const float ClickSeconds = 0.25f, ClickPixels = 6f, ClickDistance = 100f;
 
+        /// <summary>The fighter of whoever is playing on this PC, or null.</summary>
+        public static PlayerController Local { get; private set; }
+
         private CombatRunner runner;
         private GameControls controls;
         private Vector2 pressedAt;
@@ -23,7 +26,15 @@ namespace FourPillars.Match
 
         public void Init(CombatRunner combat) => runner = combat;
 
-        private void Awake() => Fighter = GetComponent<Fighter>();
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => Local = null;
+
+        private void Awake()
+        {
+            Local = this;
+            Fighter = GetComponent<Fighter>();
+        }
+
         private void OnEnable() => controls = new GameControls();
         private void OnDisable() => controls.Dispose();
 
@@ -113,7 +124,7 @@ namespace FourPillars.Match
         {
             Camera view = Camera.main;
             if (view == null || !Physics.Raycast(view.ScreenPointToRay(point), out RaycastHit hit, ClickDistance)) return;
-            if (hit.collider.TryGetComponent(out Fighter other) && TargetSelector.CanTarget(Fighter.Unit, other.Unit))
+            if (hit.collider.TryGetComponent(out Fighter other) && CombatWorld.CanTarget(Fighter.Unit, other.Unit))
                 Fighter.Unit.Target = other.Unit;
         }
 
