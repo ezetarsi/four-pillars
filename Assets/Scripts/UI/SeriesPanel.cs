@@ -8,12 +8,14 @@ namespace FourPillars.UI
     public sealed class SeriesPanel
     {
         private const float StartNotice = 1.5f;
+        private static readonly Vector2 ButtonSize = new Vector2(220f, 44f);
 
         private readonly PracticeSetup match;
         private readonly PlayerController player;
         private readonly SeriesRunner runner;
         private readonly Text clock, score, tide, notice, detail, result;
-        private readonly GameObject ready, final;
+        private readonly GameObject ready, choose, final;
+        private readonly TalentScreen talents;
 
         public SeriesPanel(Transform parent, PracticeSetup match, PlayerController player)
         {
@@ -30,14 +32,16 @@ namespace FourPillars.UI
 
             notice = HudStyle.Label(HudStyle.Box(parent, "Notice", middle, new Vector2(0f, 250f), new Vector2(900f, 90f)), 64);
             detail = HudStyle.Label(HudStyle.Box(parent, "Detail", middle, new Vector2(0f, 200f), new Vector2(900f, 30f)), 20, color: HudStyle.Muted);
-            ready = Button(parent, "Listo (Enter)", middle, new Vector2(0f, 150f), Ready);
+            ready = HudStyle.Button(parent, "Listo (Enter)", middle, new Vector2(-115f, 150f), ButtonSize, Ready).gameObject;
+            choose = HudStyle.Button(parent, "Talentos (N)", middle, new Vector2(115f, 150f), ButtonSize, ToggleTalents).gameObject;
 
             RectTransform panel = HudStyle.Framed(parent, "Result", middle, new Vector2(0f, 60f), new Vector2(520f, 220f));
             result = HudStyle.Label(HudStyle.Box(panel, "Title", top, new Vector2(0f, -70f), new Vector2(500f, 90f)), 36);
-            Button(panel, "Revancha", new Vector2(0.5f, 0f), new Vector2(-125f, 50f), () => match.PlayAgain(swapClasses: false));
-            Button(panel, "Cambiar de clase", new Vector2(0.5f, 0f), new Vector2(125f, 50f), () => match.PlayAgain(swapClasses: true));
+            HudStyle.Button(panel, "Revancha", new Vector2(0.5f, 0f), new Vector2(-125f, 50f), ButtonSize, () => match.PlayAgain(swapClasses: false));
+            HudStyle.Button(panel, "Cambiar de clase", new Vector2(0.5f, 0f), new Vector2(125f, 50f), ButtonSize, () => match.PlayAgain(swapClasses: true));
             final = panel.gameObject;
             final.SetActive(false);
+            talents = new TalentScreen(parent, match);
         }
 
         public void Update()
@@ -45,6 +49,8 @@ namespace FourPillars.UI
             Series series = runner.Series;
             if (series == null) return;
             if (player.Controls.Ready.WasPressedThisFrame()) Ready();
+            if (player.Controls.Talents.WasPressedThisFrame()) ToggleTalents();
+            if (talents.IsOpen && !CanChoose) talents.Close();
 
             int mine = player.Fighter.Unit.Team, other = 3 - mine, seconds = Mathf.CeilToInt(series.TimeLeft);
             clock.text = series.Phase == SeriesPhase.Finished ? "Fin" : $"{seconds / 60}:{seconds % 60:00}";
@@ -53,6 +59,7 @@ namespace FourPillars.UI
 
             bool counting = series.Phase == SeriesPhase.Preparation && seconds <= Series.Countdown;
             ready.SetActive(series.Phase == SeriesPhase.Adjust || (series.Phase == SeriesPhase.Preparation && !counting));
+            choose.SetActive(CanChoose);
             final.SetActive(series.Phase == SeriesPhase.Finished);
             string won = series.LastWinner == mine ? "Ganaste" : "Perdiste";
             detail.text = "";
@@ -81,15 +88,12 @@ namespace FourPillars.UI
 
         private void Ready() => runner.Series?.Ready();
 
-        private static GameObject Button(Transform parent, string text, Vector2 anchor, Vector2 position, UnityEngine.Events.UnityAction action)
+        private bool CanChoose => runner.Series != null && (runner.Series.Phase == SeriesPhase.Preparation || runner.Series.Phase == SeriesPhase.Adjust);
+
+        private void ToggleTalents()
         {
-            RectTransform root = HudStyle.Box(parent, text, anchor, position, new Vector2(220f, 44f));
-            HudStyle.Fill(root, HudStyle.Teal, clickable: true);
-            HudStyle.Label(HudStyle.Stretch(root, "Label"), 18).text = text;
-            Button button = root.gameObject.AddComponent<Button>();
-            button.navigation = new Navigation { mode = Navigation.Mode.None };
-            button.onClick.AddListener(action);
-            return root.gameObject;
+            if (talents.IsOpen) talents.Close();
+            else if (CanChoose) talents.Open();
         }
     }
 }

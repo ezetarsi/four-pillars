@@ -79,6 +79,16 @@ namespace FourPillars.Combat
             foreach (CombatUnit unit in units) CancelCast(unit);
         }
 
+        /// <summary>Changes the talents of a player, who starts over with them. For the preparation and between rounds.</summary>
+        /// <param name="build">Null for none.</param>
+        public void SetBuild(CombatUnit unit, TalentBuild build)
+        {
+            if (build != null && build.ClassId != unit.Class.Id) throw new ArgumentException($"That build is for '{build.ClassId}'.");
+            if (build?.Problem() is string problem) throw new ArgumentException(problem);
+            unit.SetBuild(build);
+            unit.Restart(balance);
+        }
+
         /// <summary>Everyone back to how they entered, for a new round. Positions stay.</summary>
         public void Restart()
         {

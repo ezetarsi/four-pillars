@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using FourPillars.Core;
 using UnityEngine;
 
@@ -54,6 +55,7 @@ namespace FourPillars.Combat
         internal bool dying;
 
         private readonly Values stats;
+        private readonly IReadOnlyList<AbilityDefinition> kit;
         private readonly float baseCrit, baseHaste, baseAttackRange, baseAttackInterval, baseRegen;
 
         public string Name { get; }
@@ -61,7 +63,9 @@ namespace FourPillars.Combat
         /// <summary>Who summoned it. Null on a player.</summary>
         public CombatUnit Owner { get; }
         /// <summary>What it can use, in the order of the class.</summary>
-        public IReadOnlyList<AbilityDefinition> Abilities { get; }
+        public IReadOnlyList<AbilityDefinition> Abilities { get; private set; }
+        /// <summary>Talents of a player, or null without them.</summary>
+        public TalentBuild Build { get; private set; }
         public int Team { get; }
 
         // Set by whoever moves the unit.
@@ -104,7 +108,27 @@ namespace FourPillars.Combat
             baseAttackRange = stats.Get(BalanceKeys.AttackRange);
             baseAttackInterval = stats.Get(BalanceKeys.AttackInterval);
             baseRegen = stats.Get(BalanceKeys.ResourceRegen);
-            Abilities = ClassKits.Create(balance, data.Id);
+            kit = ClassKits.Create(balance, data.Id);
+            SetBuild(null);
+        }
+
+        internal void SetBuild(TalentBuild build)
+        {
+            Build = build;
+            Abilities = kit.Where(a => a.Data.IsBase || IsUnlocked(a.Id)).ToArray();
+        }
+
+        private bool IsUnlocked(string abilityId) =>
+            Build != null && Build.Talents.Slots.Any(t => t.AbilityId == abilityId && t.Field.Length == 0 && Build.Rank(t.Id) > 0);
+
+        /// <summary>Points in one of its talents. A summon has those of its owner.</summary>
+        public int TalentRank(string talentId) => Owner != null ? Owner.TalentRank(talentId) : Build?.Rank(talentId) ?? 0;
+
+        /// <summary>What a talent gives with its points, in the unit of the balance. Zero without it.</summary>
+        public float Talent(string talentId)
+        {
+            int rank = TalentRank(talentId);
+            return rank == 0 ? 0f : rank * (Owner ?? this).Build.Talents.Slots[(Owner ?? this).Build.Talents.SlotOf(talentId)].Values.Get(BalanceKeys.PerRank);
         }
 
         /// <summary>A summon. From its owner it only gets part of the health, the Armor and the Resistance.</summary>
@@ -121,7 +145,7 @@ namespace FourPillars.Combat
             baseCrit = balance.General.GetFraction(BalanceKeys.CritChance);
             baseAttackRange = balance.General.Get(BalanceKeys.MeleeRange);
             baseAttackInterval = data.AttackInterval;
-            Abilities = Array.Empty<AbilityDefinition>();
+            kit = Abilities = Array.Empty<AbilityDefinition>();
         }
 
         internal void Restart(Balance balance)
@@ -175,7 +199,19 @@ namespace FourPillars.Combat
             effects.Find(e => e.Id == effectId && (source == null || e.Source == source));
 
         /// <summary>Every number of an ability goes through here, so talents have one place to change them. Undefined is zero.</summary>
-        public float Number(AbilityDefinition ability, string key) => ability.Data.Values.TryGet(key, out float value) ? value : 0f;
+        public float Number(AbilityDefinition ability, string key)
+        {
+            ability.Data.Values.TryGet(key, out float value);
+            if (Build == null) return value;
+            float percent = 0f;
+            foreach (TalentData talent in Build.Talents.Slots)
+            {
+                if (talent.AbilityId != ability.Id || talent.Field != key) continue;
+                if (talent.Mode == BalanceKeys.ModeAdd) value += Talent(talent.Id);
+                else if (talent.Mode == BalanceKeys.ModePercent) percent += Talent(talent.Id) / 100f;
+            }
+            return Mathf.Max(0f, value * (1f + percent));
+        }
 
         public float Amount(AbilityDefinition ability, string kind) => CombatMath.BaseAmount(ability.Data, kind, Power);
 

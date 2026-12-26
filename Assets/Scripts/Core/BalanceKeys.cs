@@ -48,5 +48,12 @@ namespace FourPillars.Core
         public const string Cooldown = "enfriamiento";
         public const string Duration = "duracion";
         public const string Interval = "intervalo";
+
+        // Talents
+        public const string PerRank = "cantidad";
+        public const string Ranks = "rangos";
+        public const string PointsBefore = "puntos_previos";
+        public const string ModeAdd = "suma";
+        public const string ModePercent = "porcentaje";
     }
 }

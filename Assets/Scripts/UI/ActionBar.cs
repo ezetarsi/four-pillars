@@ -15,6 +15,7 @@ namespace FourPillars.UI
 
         private readonly List<Slot> slots = new List<Slot>();
         private readonly Slot breakFree;
+        private IReadOnlyList<AbilityDefinition> shown;
 
         public ActionBar(Transform parent, PlayerController player)
         {
@@ -26,15 +27,20 @@ namespace FourPillars.UI
                 int column = main ? i : i - MainSlots, columns = main ? MainSlots : player.Controls.Slots.Count - MainSlots;
                 var position = new Vector2((column - (columns - 1) / 2f) * step, main ? 80f : 24f);
                 int index = i;
-                slots.Add(new Slot(parent, position, size, KeyName(player.Controls.Slots[i]), i < unit.Abilities.Count ? unit.Abilities[i] : null,
-                    () => player.UseSlot(index)));
+                slots.Add(new Slot(parent, position, size, KeyName(player.Controls.Slots[i]), () => player.UseSlot(index)));
             }
-            breakFree = new Slot(parent, new Vector2(200f, 24f), 48f, KeyName(player.Controls.BreakFree), null, null);
+            breakFree = new Slot(parent, new Vector2(200f, 24f), 48f, KeyName(player.Controls.BreakFree), null);
             breakFree.Show(CombatRules.BreakFreeId, HudText.NameOf(unit, CombatRules.BreakFreeId));
         }
 
         public void Update(CombatWorld world, CombatUnit unit, AbilityDefinition aiming)
         {
+            // The talents can add or remove some.
+            if (shown != unit.Abilities)
+            {
+                shown = unit.Abilities;
+                for (int i = 0; i < slots.Count; i++) slots[i].SetAbility(i < shown.Count ? shown[i] : null);
+            }
             foreach (Slot slot in slots) slot.Update(world, unit, aiming);
             breakFree.ShowCooldown(world.CooldownLeft(unit, CombatRules.BreakFreeId), CombatRules.BreakFreeCooldown);
         }
@@ -44,13 +50,12 @@ namespace FourPillars.UI
 
         private sealed class Slot
         {
-            private readonly AbilityDefinition ability;
             private readonly Image border, icon, shade;
             private readonly Text initials, key, cost, time;
+            private AbilityDefinition ability;
 
-            public Slot(Transform parent, Vector2 position, float size, string keyName, AbilityDefinition ability, UnityEngine.Events.UnityAction use)
+            public Slot(Transform parent, Vector2 position, float size, string keyName, UnityEngine.Events.UnityAction use)
             {
-                this.ability = ability;
                 RectTransform root = HudStyle.Box(parent, "Slot " + keyName, new Vector2(0.5f, 0f), position, Vector2.one * size);
                 border = HudStyle.Fill(root, HudStyle.Copper, clickable: use != null);
                 HudStyle.Fill(HudStyle.Stretch(root, "Back", 2f), HudStyle.Panel);
@@ -67,11 +72,21 @@ namespace FourPillars.UI
                 key.text = keyName;
                 cost = HudStyle.Label(HudStyle.Stretch(root, "Cost", 4f), 12, TextAnchor.LowerRight, HudStyle.Muted);
                 ShowCooldown(0f, 1f);
-                if (ability != null) Show(ability.Id, ability.Data.Name);
                 if (use == null) return;
                 Button button = root.gameObject.AddComponent<Button>();
                 button.navigation = new Navigation { mode = Navigation.Mode.None };
                 button.onClick.AddListener(use);
+            }
+
+            public void SetAbility(AbilityDefinition other)
+            {
+                ability = other;
+                Show(other?.Id, other?.Data.Name ?? "");
+                if (other != null) return;
+                ShowCooldown(0f, 1f);
+                cost.text = "";
+                key.color = HudStyle.Text;
+                border.color = HudStyle.Copper;
             }
 
             public void Show(string id, string name) => HudStyle.ShowIcon(icon, initials, id, name);

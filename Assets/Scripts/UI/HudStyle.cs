@@ -19,6 +19,7 @@ namespace FourPillars.UI
         public static readonly Color Periodic = new Color32(0xF7, 0xA0, 0x72, 0xFF);
         public static readonly Color Healing = new Color32(0x58, 0xD6, 0x8D, 0xFF);
         public static readonly Color NoResource = new Color32(0x3E, 0x7B, 0xE0, 0xFF);
+        public static readonly Color Idle = new Color32(0x3A, 0x40, 0x58, 0xFF);
         public static readonly Color ComboPoint = new Color32(0x9B, 0x6B, 0xE8, 0xFF);
 
         /// <summary>Icons of abilities, talents and states. The HUD of the scene sets it.</summary>
@@ -98,6 +99,17 @@ namespace FourPillars.UI
             Fill(rect, Copper);
             Fill(Stretch(rect, "Back", 2f), Panel);
             return rect;
+        }
+
+        public static Image Button(Transform parent, string text, Vector2 anchor, Vector2 position, Vector2 size, UnityEngine.Events.UnityAction action)
+        {
+            RectTransform root = Box(parent, text, anchor, position, size);
+            Image image = Fill(root, Teal, clickable: true);
+            Label(Stretch(root, "Label"), 18).text = text;
+            Button button = root.gameObject.AddComponent<Button>();
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener(action);
+            return image;
         }
 
         public static Text Label(RectTransform rect, int size, TextAnchor alignment = TextAnchor.MiddleCenter, Color? color = null)

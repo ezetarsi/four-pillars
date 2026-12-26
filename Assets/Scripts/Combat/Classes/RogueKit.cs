@@ -53,7 +53,8 @@ namespace FourPillars.Combat
             {
                 Harmful = true,
                 DispelType = DispelType.Bleed,
-                PeriodicDamage = use.Amount(BalanceKeys.Damage) * SpendPoints(use)
+                // A longer bleed keeps its damage per second.
+                PeriodicDamage = use.Amount(BalanceKeys.Damage) * SpendPoints(use) * use.Number(BalanceKeys.Duration) / use.Ability.Data.Values.Get(BalanceKeys.Duration)
             });
 
             AbilityDefinition blindKnuckle = New(BlindKnuckle);
