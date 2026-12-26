@@ -24,6 +24,8 @@ namespace FourPillars.Match
         private Vector3 spawnPoint;
         private float verticalSpeed, backFactor, jumpSpeed, nextWander, wanderYaw;
         private bool jumpAsked;
+        private Vector3 leapVelocity;
+        private float leapEndsAt;
 
         public CombatUnit Unit { get; private set; }
 
@@ -78,8 +80,16 @@ namespace FourPillars.Match
             if (Unit == null) return;
             if (transform.position != Unit.Position) Teleport(Unit.Position);
 
+            if (Unit.PendingLeap is Leap leap)
+            {
+                Unit.PendingLeap = null;
+                leapVelocity = leap.Displacement / leap.Seconds;
+                leapEndsAt = Time.time + leap.Seconds;
+            }
+
             Vector3 ground = Vector3.zero;
-            if (Unit.Has(ControlCategory.Disorient) && !Unit.Has(ControlCategory.Root) && !Unit.Has(ControlCategory.Stun)) ground = Wander();
+            if (Time.time < leapEndsAt) ground = leapVelocity;
+            else if (Unit.Has(ControlCategory.Disorient) && !Unit.Has(ControlCategory.Root) && !Unit.Has(ControlCategory.Stun)) ground = Wander();
             else if (Unit.CanMove) ground = Walk();
 
             bool canJump = jumpAsked && Unit.CanMove && body.isGrounded;
@@ -120,6 +130,7 @@ namespace FourPillars.Match
 
         private void Teleport(Vector3 position)
         {
+            leapEndsAt = 0f;
             // A character controller ignores changes to its transform while enabled.
             body.enabled = false;
             transform.position = position;

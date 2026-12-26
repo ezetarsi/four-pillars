@@ -303,6 +303,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: FourPillars.Match::FourPillars.Match.PracticeSetup
   fighterPrefab: {fileID: 8771294211645171374, guid: 4d4af09e94a798049831be8757c3d0a5, type: 3}
+  houndPrefab: {fileID: 2224099858130044316, guid: 91f183dc1e107fa4d9670a253caf55ba, type: 3}
   playerClass: cazador
   rivalClass: picaro
   playerSpawn: {x: 0, y: 0.1, z: -20}

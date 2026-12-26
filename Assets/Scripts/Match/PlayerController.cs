@@ -18,6 +18,8 @@ namespace FourPillars.Match
         private float pressedTime;
 
         public Fighter Fighter { get; private set; }
+        /// <summary>Answer to the last ability the player asked for.</summary>
+        public CastResult LastResult { get; private set; }
 
         public void Init(CombatRunner combat) => runner = combat;
 
@@ -30,6 +32,36 @@ namespace FourPillars.Match
             if (Fighter.Unit == null) return;
             Move();
             SelectTarget();
+            UseAbilities();
+        }
+
+        private void UseAbilities()
+        {
+            CombatUnit unit = Fighter.Unit;
+            if (controls.BreakFree.WasPressedThisFrame()) runner.World.BreakFree(unit);
+
+            int slot = controls.PressedSlot();
+            if (slot < 0 || slot >= unit.Abilities.Count) return;
+            AbilityDefinition ability = unit.Abilities[slot];
+            Vector3 point = default;
+            if (ability.Target == TargetKind.Ground && !GroundUnderCursor(out point)) return;
+            LastResult = runner.World.Use(unit, ability, point: point);
+        }
+
+        /// <summary>Where the cursor points on the floor, skipping fighters.</summary>
+        private static bool GroundUnderCursor(out Vector3 point)
+        {
+            point = default;
+            Camera view = Camera.main;
+            if (view == null || Mouse.current == null) return false;
+            float nearest = float.MaxValue;
+            foreach (RaycastHit hit in Physics.RaycastAll(view.ScreenPointToRay(Mouse.current.position.ReadValue()), ClickDistance))
+            {
+                if (hit.collider is CharacterController || hit.distance >= nearest) continue;
+                nearest = hit.distance;
+                point = hit.point;
+            }
+            return nearest < float.MaxValue;
         }
 
         private void Move()

@@ -12,6 +12,7 @@ namespace FourPillars.Core
         public const string SecondControl = "control_segunda_vez";
         public const string ThirdControl = "control_tercera_vez";
         public const string ControlReset = "control_reinicio";
+        public const string MeleeRange = "alcance_cuerpo_a_cuerpo";
         public const string RunSpeed = "velocidad_correr";
         public const string BackSpeed = "velocidad_atras";
         public const string JumpHeight = "altura_salto";

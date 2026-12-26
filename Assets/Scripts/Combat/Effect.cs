@@ -27,6 +27,10 @@ namespace FourPillars.Combat
         public float HasteBonus;
         public float AttackSpeedBonus;
         public float ResourceRegenBonus;
+        /// <summary>Meters added to attacks and abilities on an enemy.</summary>
+        public float RangeBonus;
+        /// <summary>The target stays visible even in stealth.</summary>
+        public bool Marks;
         /// <summary>Damage left to absorb.</summary>
         public float Absorb;
 
