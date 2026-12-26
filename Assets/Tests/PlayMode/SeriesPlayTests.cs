@@ -19,7 +19,7 @@ namespace FourPillars.Tests
             TestMatch.Match.Player.enabled = false;
             player.MoveInput = Vector2.up;
             yield return new WaitForSeconds(1.5f);
-            Assert.That(player.transform.position.z, Is.LessThan(-20f));
+            Assert.That(player.transform.position.z, Is.LessThan(-32f));
         }
 
         [UnityTest]
