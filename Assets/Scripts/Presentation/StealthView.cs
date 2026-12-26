@@ -15,7 +15,6 @@ namespace FourPillars.Presentation
         private void Start()
         {
             fighter = GetComponent<Fighter>();
-            parts = GetComponentsInChildren<Renderer>();
         }
 
         private void LateUpdate()
@@ -25,6 +24,8 @@ namespace FourPillars.Presentation
             bool see = CombatWorld.CanSee(local.Fighter.Unit, fighter.Unit);
             if (see == visible) return;
             visible = see;
+            // Not before: the model of the class appears after this object.
+            parts ??= GetComponentsInChildren<Renderer>();
             foreach (Renderer part in parts) part.enabled = see;
         }
     }

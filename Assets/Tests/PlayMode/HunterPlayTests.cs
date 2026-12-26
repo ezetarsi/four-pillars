@@ -41,7 +41,7 @@ namespace FourPillars.Tests
         {
             hound.Unit.Position = new Vector3(10f, 0.1f, -13f);
             rival.Unit.Position = new Vector3(10f, 0.1f, -5f);
-            player.Unit.Position = new Vector3(-20f, 0.1f, -30f);
+            player.Unit.Position = new Vector3(-20f, 0.1f, -15f);
             yield return null;
             player.Unit.Target = rival.Unit;
             yield return new WaitForSeconds(3f);
