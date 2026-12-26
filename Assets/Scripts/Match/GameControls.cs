@@ -23,6 +23,7 @@ namespace FourPillars.Match
         public InputAction PreviousTarget { get; }
         public InputAction Cancel { get; }
         public InputAction BreakFree { get; }
+        public InputAction Ready { get; }
 
         /// <summary>Slots 1 to 10 are the main bar and 11 to 16, the secondary one.</summary>
         public IReadOnlyList<InputAction> Slots { get; }
@@ -40,6 +41,7 @@ namespace FourPillars.Match
             PreviousTarget = ShiftKey("PreviousTarget", "tab");
             Cancel = Key("Cancel", "escape");
             BreakFree = Key("BreakFree", "g");
+            Ready = Key("Ready", "enter");
 
             var slots = new List<InputAction>();
             foreach (string key in new[] { "1", "2", "3", "4", "5", "6", "r", "f", "c", "v" }) slots.Add(Key("Slot" + (slots.Count + 1), key));

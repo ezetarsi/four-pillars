@@ -7,7 +7,7 @@ namespace FourPillars.Match
     /// <summary>Paths around the pillars for whatever the machine controls. Built from the arena's colliders, whichever arena it is.</summary>
     public static class ArenaNavigation
     {
-        private const float SnapDistance = 3f;
+        private const float SnapDistance = 3f, ReachedDistance = 0.1f;
 
         private static NavMeshDataInstance instance;
 
@@ -29,8 +29,12 @@ namespace FourPillars.Match
         {
             if (NavMesh.SamplePosition(from, out NavMeshHit start, SnapDistance, NavMesh.AllAreas)
                 && NavMesh.SamplePosition(to, out NavMeshHit end, SnapDistance, NavMesh.AllAreas)
-                && NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, path) && path.corners.Length > 1)
-                return path.corners[1];
+                && NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, path))
+            {
+                // A corner it already reached would leave it standing there.
+                foreach (Vector3 corner in path.corners)
+                    if (Vector3.ProjectOnPlane(corner - from, Vector3.up).magnitude > ReachedDistance) return corner;
+            }
             return to;
         }
     }

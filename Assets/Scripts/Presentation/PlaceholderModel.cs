@@ -8,13 +8,26 @@ namespace FourPillars.Presentation
     {
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
+        private Fighter fighter;
+        private Vector3 standing;
+
         private void Start()
         {
-            Fighter fighter = GetComponentInParent<Fighter>();
+            standing = transform.localPosition;
+            fighter = GetComponentInParent<Fighter>();
             if (fighter == null || fighter.Unit == null) return;
             var block = new MaterialPropertyBlock();
             block.SetColor(BaseColor, fighter.Unit.Owner != null ? (Color)new Color32(0x7C, 0x8C, 0x7E, 0xFF) : ColorOf(fighter.Unit.Class.Id));
             foreach (Renderer part in GetComponentsInChildren<Renderer>()) part.SetPropertyBlock(block);
+        }
+
+        /// <summary>The dead lie down.</summary>
+        private void LateUpdate()
+        {
+            if (fighter == null || fighter.Unit == null) return;
+            bool dead = fighter.Unit.IsDead;
+            transform.localRotation = dead ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity;
+            transform.localPosition = dead ? standing + Vector3.up * 0.4f : standing;
         }
 
         // From each class page.

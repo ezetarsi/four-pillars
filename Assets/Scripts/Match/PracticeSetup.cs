@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using FourPillars.Combat;
 using FourPillars.Core;
 using UnityEngine;
@@ -7,7 +8,7 @@ using UnityEngine.SceneManagement;
 
 namespace FourPillars.Match
 {
-    /// <summary>Puts the player and a still rival in the arena once it is loaded.</summary>
+    /// <summary>Puts the player and a rival that plays by itself in the arena once it is loaded.</summary>
     [RequireComponent(typeof(CombatRunner))]
     public sealed class PracticeSetup : MonoBehaviour
     {
@@ -15,8 +16,11 @@ namespace FourPillars.Match
         [SerializeField] private Fighter houndPrefab;
         [SerializeField] private string playerClass = "cazador";
         [SerializeField] private string rivalClass = "picaro";
-        [SerializeField] private Vector3 playerSpawn = new Vector3(0f, 0.1f, -20f);
-        [SerializeField] private Vector3 rivalSpawn = new Vector3(0f, 0.1f, 0f);
+        [SerializeField] private Vector3 spawn = new Vector3(0f, 0.1f, -26f);
+
+        private static string chosenPlayer, chosenRival;
+
+        private readonly List<Fighter> fighters = new List<Fighter>();
 
         public PlayerController Player { get; private set; }
         public CombatWorld World => GetComponent<CombatRunner>().World;
@@ -24,30 +28,61 @@ namespace FourPillars.Match
         /// <summary>The camera and the HUD follow this fighter.</summary>
         public event Action<PlayerController> PlayerSpawned;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => chosenPlayer = chosenRival = null;
+
+        /// <summary>Starts another practice, with the classes the other way round if asked.</summary>
+        public void PlayAgain(bool swapClasses)
+        {
+            chosenPlayer = swapClasses ? rivalClass : playerClass;
+            chosenRival = swapClasses ? playerClass : rivalClass;
+            SceneManager.LoadScene(SceneNames.Match);
+        }
+
+        /// <summary>Everyone to the start of their side, facing the center.</summary>
+        public void PlaceFighters(bool swapSides)
+        {
+            foreach (Fighter fighter in fighters)
+            {
+                Quaternion side = Quaternion.Euler(0f, (fighter.Unit.Team == 1) == swapSides ? 180f : 0f, 0f);
+                Vector3 beside = fighter.Unit.Owner != null ? Vector3.right * 1.5f : Vector3.zero;
+                fighter.PlaceAt(side * (spawn + beside), side);
+            }
+        }
+
+        private void Awake()
+        {
+            playerClass = chosenPlayer ?? playerClass;
+            rivalClass = chosenRival ?? rivalClass;
+        }
+
         private IEnumerator Start()
         {
             while (!SceneManager.GetSceneByName(SceneNames.ArenaFourPillars).isLoaded) yield return null;
 
             ArenaNavigation.Build();
-            Spawn("Rival", rivalClass, 2, rivalSpawn, Quaternion.Euler(0f, 180f, 0f));
-            Player = Spawn("Player", playerClass, 1, playerSpawn, Quaternion.identity).gameObject.AddComponent<PlayerController>();
+            Spawn("Rival", rivalClass, 2).gameObject.AddComponent<RivalBrain>().Init(World);
+            Player = Spawn("Player", playerClass, 1).gameObject.AddComponent<PlayerController>();
             Player.Init(GetComponent<CombatRunner>());
+            PlaceFighters(swapSides: false);
             PlayerSpawned?.Invoke(Player);
         }
 
-        private Fighter Spawn(string label, string classId, int team, Vector3 position, Quaternion rotation)
+        private Fighter Spawn(string label, string classId, int team)
         {
-            Fighter fighter = Instantiate(fighterPrefab, position, rotation, transform);
+            Fighter fighter = Instantiate(fighterPrefab, transform);
             fighter.name = label;
-            CombatWorld world = GetComponent<CombatRunner>().World;
+            CombatWorld world = World;
             CombatUnit unit = world.AddUnit(GameBalance.Current.Class(classId).Name, classId, team);
             fighter.Init(world, unit);
+            fighters.Add(fighter);
 
             CombatUnit summon = world.SummonOf(unit);
             if (summon == null) return fighter;
-            Fighter hound = Instantiate(houndPrefab, position + rotation * new Vector3(1.5f, 0f, 0f), rotation, transform);
+            Fighter hound = Instantiate(houndPrefab, transform);
             hound.name = label + " hound";
             hound.Init(world, summon);
+            fighters.Add(hound);
             hound.gameObject.AddComponent<SummonBrain>();
             return fighter;
         }

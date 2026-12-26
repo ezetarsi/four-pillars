@@ -66,7 +66,7 @@ namespace FourPillars.Combat
         }
 
         /// <summary>The unit cannot act nor move freely.</summary>
-        internal bool Incapacitates => Control == ControlCategory.Stun || Control == ControlCategory.Incapacitate || Control == ControlCategory.Disorient;
+        public bool Incapacitates => Control == ControlCategory.Stun || Control == ControlCategory.Incapacitate || Control == ControlCategory.Disorient;
 
         internal bool BrokenByDamage(float maxHealth)
         {

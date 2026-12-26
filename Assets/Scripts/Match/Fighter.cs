@@ -57,6 +57,23 @@ namespace FourPillars.Match
             unit.Forward = transform.forward;
         }
 
+        /// <summary>Puts it somewhere to start a round.</summary>
+        public void PlaceAt(Vector3 position, Quaternion rotation)
+        {
+            spawnPoint = Unit.Position = position;
+            Unit.Forward = rotation * Vector3.forward;
+            MoveInput = Vector2.zero;
+        }
+
+        /// <summary>Turns to a point and walks to it, for whatever the machine controls.</summary>
+        public void WalkTowards(Vector3 point)
+        {
+            Vector3 direction = Vector3.ProjectOnPlane(point - Unit.Position, Vector3.up);
+            bool walk = Unit.CanMove && direction.sqrMagnitude > 0.0001f;
+            MoveInput = walk ? Vector2.up : Vector2.zero;
+            if (walk) Unit.Forward = direction.normalized;
+        }
+
         public void Jump() => jumpAsked = true;
 
         private void Awake()

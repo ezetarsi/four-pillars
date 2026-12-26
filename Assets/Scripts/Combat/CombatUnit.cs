@@ -48,7 +48,7 @@ namespace FourPillars.Combat
         internal readonly List<Effect> effects = new List<Effect>();
         internal readonly Dictionary<string, double> cooldowns = new Dictionary<string, double>();
         internal readonly double[] schoolLocks = new double[Enum.GetValues(typeof(School)).Length];
-        internal readonly DiminishingReturns diminishing;
+        internal DiminishingReturns diminishing;
         internal double globalCooldownEndsAt, nextAttackAt;
         internal AbilityUse queued;
         internal bool dying;
@@ -122,6 +122,25 @@ namespace FourPillars.Combat
             baseAttackRange = balance.General.Get(BalanceKeys.MeleeRange);
             baseAttackInterval = data.AttackInterval;
             Abilities = Array.Empty<AbilityDefinition>();
+        }
+
+        internal void Restart(Balance balance)
+        {
+            foreach (Effect effect in effects) effect.Active = false;
+            effects.Clear();
+            cooldowns.Clear();
+            Array.Clear(schoolLocks, 0, schoolLocks.Length);
+            diminishing = new DiminishingReturns(balance);
+            globalCooldownEndsAt = nextAttackAt = 0;
+            queued = null;
+            Cast = null;
+            dying = IsDead = false;
+            Health = MaxHealth;
+            Resource = MaxResource;
+            ComboPoints = 0;
+            LastFightAt = double.NegativeInfinity;
+            PendingLeap = null;
+            Target = null;
         }
 
         public float Power { get; }

@@ -17,6 +17,8 @@ namespace FourPillars.Core
         public const string BackSpeed = "velocidad_atras";
         public const string JumpHeight = "altura_salto";
         public const string QueueWindow = "ventana_encolado";
+        public const string PreparationTime = "arena_preparacion";
+        public const string RoundTime = "arena_duracion";
         public const string TideStart = "arena_menos_curacion_inicio";
         public const string TideRate = "arena_menos_curacion";
 

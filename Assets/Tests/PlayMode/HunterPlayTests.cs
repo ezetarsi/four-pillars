@@ -4,7 +4,6 @@ using FourPillars.Core;
 using FourPillars.Match;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace FourPillars.Tests
@@ -17,15 +16,12 @@ namespace FourPillars.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            SceneManager.LoadScene(SceneNames.Match);
-            yield return null;
-            PracticeSetup match = Object.FindAnyObjectByType<PracticeSetup>();
-            float limit = Time.realtimeSinceStartup + 15f;
-            while (match.Player == null && Time.realtimeSinceStartup < limit) yield return null;
+            yield return TestMatch.LoadInCombat();
+            PracticeSetup match = TestMatch.Match;
             player = match.Player.Fighter;
             match.Player.enabled = false;
             hound = GameObject.Find("Player hound").GetComponent<Fighter>();
-            rival = GameObject.Find("Rival").GetComponent<Fighter>();
+            rival = TestMatch.Rival;
             world = match.GetComponent<CombatRunner>().World;
             yield return new WaitForSeconds(0.2f);
         }

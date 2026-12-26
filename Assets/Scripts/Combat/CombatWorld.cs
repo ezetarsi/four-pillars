@@ -27,6 +27,8 @@ namespace FourPillars.Combat
         public IReadOnlyList<Zone> Zones => zones;
         /// <summary>Healing removed by the Crimson Tide, as a fraction. The round sets it.</summary>
         public float Tide;
+        /// <summary>Nobody can hurt anybody: before and after each round.</summary>
+        public bool Truce { get; private set; }
         /// <summary>Extra range accepted, to make up for network delay.</summary>
         public float RangeTolerance;
 
@@ -70,6 +72,21 @@ namespace FourPillars.Combat
             return zone;
         }
 
+        public void SetTruce(bool truce)
+        {
+            Truce = truce;
+            if (!truce) return;
+            foreach (CombatUnit unit in units) CancelCast(unit);
+        }
+
+        /// <summary>Everyone back to how they entered, for a new round. Positions stay.</summary>
+        public void Restart()
+        {
+            zones.Clear();
+            Tide = 0f;
+            foreach (CombatUnit unit in units) unit.Restart(balance);
+        }
+
         public void Tick(float seconds)
         {
             Now += seconds;
@@ -98,7 +115,7 @@ namespace FourPillars.Combat
         public float DealDamage(CombatUnit source, CombatUnit target, float baseAmount, School school, string id,
             DamageModifiers modifiers = default, bool trueDamage = false, bool periodic = false)
         {
-            if (target.IsDead || target.dying) return 0f;
+            if (target.IsDead || target.dying || Truce) return 0f;
             if (IsImmune(target, school))
             {
                 Raise(CombatEventType.Immune, source, target, id);
@@ -152,7 +169,7 @@ namespace FourPillars.Combat
         public bool ApplyEffect(CombatUnit source, CombatUnit target, Effect effect)
         {
             if (effect.Target != null) throw new InvalidOperationException($"Effect '{effect.Id}' was already applied. Create a new one.");
-            if (target.IsDead || target.dying) return false;
+            if (target.IsDead || target.dying || (Truce && effect.Harmful)) return false;
 
             float duration = effect.Duration;
             bool immune = effect.Harmful && IsImmune(target, effect.School);
@@ -286,7 +303,7 @@ namespace FourPillars.Combat
             for (int i = zones.Count - 1; i >= 0; i--)
             {
                 Zone zone = zones[i];
-                if (Now + Epsilon >= zone.ArmedAt && zone.Triggered != null)
+                if (!Truce && Now + Epsilon >= zone.ArmedAt && zone.Triggered != null)
                 {
                     CombatUnit victim = units.Find(u => IsEnemy(zone.Owner, u) && zone.Contains(u.Position));
                     if (victim != null)

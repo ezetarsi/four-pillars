@@ -29,11 +29,8 @@ namespace FourPillars.Match
             CombatUnit goal = unit.Target ?? unit.Owner;
             float distance = unit.Target == null ? FollowDistance : AttackDistance;
             bool walk = unit.CanMove && Vector3.Distance(unit.Position, goal.Position) > distance;
-            fighter.MoveInput = walk ? Vector2.up : Vector2.zero;
-            if (!walk) return;
-
-            Vector3 direction = Vector3.ProjectOnPlane(ArenaNavigation.NextStep(unit.Position, goal.Position, path) - unit.Position, Vector3.up);
-            if (direction.sqrMagnitude > 0.0001f) unit.Forward = direction.normalized;
+            if (walk) fighter.WalkTowards(ArenaNavigation.NextStep(unit.Position, goal.Position, path));
+            else fighter.MoveInput = Vector2.zero;
         }
     }
 }
