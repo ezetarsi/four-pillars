@@ -32,10 +32,14 @@ namespace FourPillars.Match
         private static void ResetStatics() => chosenPlayer = chosenRival = null;
 
         /// <summary>Starts another practice, with the classes the other way round if asked.</summary>
-        public void PlayAgain(bool swapClasses)
+        public void PlayAgain(bool swapClasses) =>
+            Play(swapClasses ? rivalClass : playerClass, swapClasses ? playerClass : rivalClass);
+
+        /// <summary>Opens the match with those classes.</summary>
+        public static void Play(string player, string rival)
         {
-            chosenPlayer = swapClasses ? rivalClass : playerClass;
-            chosenRival = swapClasses ? playerClass : rivalClass;
+            chosenPlayer = player;
+            chosenRival = rival;
             SceneManager.LoadScene(SceneNames.Match);
         }
 
