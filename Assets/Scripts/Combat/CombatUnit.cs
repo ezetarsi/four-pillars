@@ -80,6 +80,10 @@ namespace FourPillars.Combat
         public float Health { get; internal set; }
         public float MaxResource { get; }
         public float Resource { get; internal set; }
+        /// <summary>Marcas of the Rogue, from 0 to 5.</summary>
+        public int ComboPoints { get; internal set; }
+        /// <summary>Last time it dealt or took damage or a harmful effect.</summary>
+        public double LastFightAt { get; internal set; } = double.NegativeInfinity;
         public bool IsDead { get; internal set; }
         public Cast Cast { get; internal set; }
         public IReadOnlyList<Effect> Effects => effects;
@@ -142,6 +146,9 @@ namespace FourPillars.Combat
 
         public bool CanAct => !IsDead && !effects.Exists(e => e.Incapacitates);
         public bool CanMove => CanAct && !Has(ControlCategory.Root);
+
+        public bool IsStealthed => effects.Exists(e => e.Stealth);
+        public bool IsMarked => effects.Exists(e => e.Marks);
 
         public bool Has(ControlCategory category) => effects.Exists(e => e.Control == category);
         public bool Has(string effectId) => effects.Exists(e => e.Id == effectId);

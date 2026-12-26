@@ -52,6 +52,11 @@ namespace FourPillars.Combat
         public const float ChestHeight = 1.2f;
         public const float DisorientBreakDamage = 0.08f;
         public const float RootBreakDamage = 0.15f;
+        public const float StealthSightDistance = 5f;
+        public const float StealthSpeed = 0.7f;
+        /// <summary>Seconds without fighting to be out of combat. The manual does not say how many.</summary>
+        public const float LeaveCombatSeconds = 5f;
+        public const int MaxComboPoints = 5;
         /// <summary>Part of the owner's health.</summary>
         public const float SummonHealth = 0.3f;
         public const float BreakFreeCooldown = 90f;

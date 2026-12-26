@@ -83,6 +83,7 @@ namespace FourPillars.Combat
                 CombatUnit unit = units[i];
                 if (unit.IsDead) continue;
                 unit.Resource = Mathf.Min(unit.MaxResource, unit.Resource + unit.ResourceRegen * seconds);
+                if (unit.Target != null && !CanSee(unit, unit.Target)) unit.Target = null;
                 TickCast(unit);
                 TickQueue(unit);
                 TickAutoAttack(unit);
@@ -112,6 +113,7 @@ namespace FourPillars.Combat
             float damage = Math.Damage(baseAmount, modifiers);
             if (damage <= 0f) return 0f;
 
+            Fight(source, target);
             float left = AbsorbDamage(source, target, damage, id);
             target.Health = Mathf.Max(0f, target.Health - left);
             if (left > 0f) Raise(CombatEventType.Damage, source, target, id, left, modifiers.Critical);
@@ -135,6 +137,16 @@ namespace FourPillars.Combat
         /// <summary>Adds to the resource, or takes from it if negative.</summary>
         public void AddResource(CombatUnit unit, float amount) =>
             unit.Resource = Mathf.Clamp(unit.Resource + amount, 0f, unit.MaxResource);
+
+        public void AddComboPoints(CombatUnit unit, int amount) =>
+            unit.ComboPoints = Mathf.Clamp(unit.ComboPoints + amount, 0, CombatRules.MaxComboPoints);
+
+        public bool InCombat(CombatUnit unit) => Now - unit.LastFightAt < CombatRules.LeaveCombatSeconds - Epsilon;
+
+        /// <summary>A stealthed enemy is only seen up close and in front, unless it is marked.</summary>
+        public static bool CanSee(CombatUnit viewer, CombatUnit other) =>
+            viewer.Team == other.Team || !other.IsStealthed || other.IsMarked
+            || (Vector3.Distance(viewer.Position, other.Position) <= CombatRules.StealthSightDistance && IsInFront(viewer, other.Position));
 
         /// <returns>False if the target is dead or immune.</returns>
         public bool ApplyEffect(CombatUnit source, CombatUnit target, Effect effect)
@@ -167,6 +179,7 @@ namespace FourPillars.Combat
             if (effect.PeriodicDamage > 0f || effect.PeriodicHealing > 0f)
                 effect.TickCount = Mathf.Max(1, Mathf.FloorToInt(duration / effect.TickInterval + 0.001f));
             target.effects.Add(effect);
+            if (effect.Harmful) Fight(source, target);
             Raise(CombatEventType.EffectApplied, source, target, effect.Id, duration);
 
             CancelCastIfControlled(target, effect);
@@ -188,6 +201,8 @@ namespace FourPillars.Combat
             if (type == DispelType.Physical || type == DispelType.Bleed) return 0;
             return RemoveWhere(target, e => e.Harmful && e.DispelType == type);
         }
+
+        public void RemoveControl(CombatUnit unit, ControlCategory category) => RemoveWhere(unit, e => e.Control == category);
 
         /// <summary>Usable while controlled: removes every control and gives a moment of immunity to them.</summary>
         public CastResult BreakFree(CombatUnit unit)
@@ -237,7 +252,7 @@ namespace FourPillars.Combat
         private void BreakControls(CombatUnit unit, float damage)
         {
             foreach (Effect effect in unit.effects) effect.DamageSinceStart += damage;
-            RemoveWhere(unit, e => e.BrokenByDamage(unit.MaxHealth));
+            RemoveWhere(unit, e => e.BrokenByDamage(unit.MaxHealth) || (e.Stealth && Now + Epsilon >= e.StartedAt + e.StealthHolds));
         }
 
         private void TickEffects(CombatUnit unit)
@@ -258,6 +273,12 @@ namespace FourPillars.Combat
                 }
                 if (effect.Active && Now + Epsilon >= effect.EndsAt) Detach(effect);
             }
+        }
+
+        private void Fight(CombatUnit source, CombatUnit target)
+        {
+            if (source.Team == target.Team) return;
+            source.LastFightAt = target.LastFightAt = Now;
         }
 
         private void TickZones()

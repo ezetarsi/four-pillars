@@ -12,6 +12,7 @@ namespace FourPillars.Combat
             switch (classId)
             {
                 case HunterKit.ClassId: return HunterKit.Create(balance);
+                case RogueKit.ClassId: return RogueKit.Create(balance);
                 default: return Array.Empty<AbilityDefinition>();
             }
         }

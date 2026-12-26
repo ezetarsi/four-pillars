@@ -60,10 +60,13 @@ namespace FourPillars.Combat
             Raise(CombatEventType.CastCancelled, unit, unit, id);
         }
 
-        public bool HasLineOfSight(CombatUnit from, CombatUnit to)
+        public bool HasLineOfSight(CombatUnit from, CombatUnit to) => IsClear(from.Position, to.Position);
+
+        /// <summary>Nothing blocks sight between two places on the floor.</summary>
+        public bool IsClear(Vector3 from, Vector3 to)
         {
             Vector3 chest = Vector3.up * CombatRules.ChestHeight;
-            return hasLineOfSight(from.Position + chest, to.Position + chest);
+            return hasLineOfSight(from + chest, to + chest);
         }
 
         public static bool IsInFront(CombatUnit unit, Vector3 point)
@@ -117,16 +120,18 @@ namespace FourPillars.Combat
             float range = caster.RangeOf(use.Ability) + RangeTolerance;
             if (use.Ability.Target == TargetKind.Ground)
             {
-                Vector3 chest = Vector3.up * CombatRules.ChestHeight;
                 if (Vector3.Distance(caster.Position, use.Point) > range) return CastResult.OutOfRange;
-                return hasLineOfSight(caster.Position + chest, use.Point + chest) ? CastResult.Started : CastResult.NoLineOfSight;
+                return IsClear(caster.Position, use.Point) ? CastResult.Started : CastResult.NoLineOfSight;
             }
 
-            if (!IsEnemy(caster, use.Target)) return CastResult.NoTarget;
+            if (!CanTarget(caster, use.Target)) return CastResult.NoTarget;
             if (Vector3.Distance(caster.Position, use.Target.Position) > range) return CastResult.OutOfRange;
             if (!caster.AutoFace && !IsInFront(caster, use.Target.Position)) return CastResult.NotInFront;
             return HasLineOfSight(caster, use.Target) ? CastResult.Started : CastResult.NoLineOfSight;
         }
+
+        /// <summary>An enemy it can pick as a target.</summary>
+        public static bool CanTarget(CombatUnit unit, CombatUnit other) => IsEnemy(unit, other) && CanSee(unit, other);
 
         private static bool IsEnemy(CombatUnit unit, CombatUnit other) =>
             other != null && !other.IsDead && !other.dying && other.Team != unit.Team;
@@ -136,6 +141,8 @@ namespace FourPillars.Combat
             CombatUnit caster = use.Caster;
             AbilityDefinition ability = use.Ability;
             Face(caster, use);
+            use.FromStealth = caster.IsStealthed;
+            if (ability.Target == TargetKind.Enemy && !ability.KeepsStealth) RemoveWhere(caster, e => e.Stealth);
             if (!ability.OffGlobalCooldown)
             {
                 caster.queued = null;
@@ -225,9 +232,9 @@ namespace FourPillars.Combat
             }
         }
 
-        /// <summary>A target that died or went behind a pillar makes the cast fail when it ends.</summary>
+        /// <summary>A target that died, vanished or went behind a pillar makes the cast fail when it ends.</summary>
         private bool StillValid(AbilityUse use) => use.Ability.Target != TargetKind.Enemy
-            || (IsEnemy(use.Caster, use.Target) && HasLineOfSight(use.Caster, use.Target));
+            || (CanTarget(use.Caster, use.Target) && HasLineOfSight(use.Caster, use.Target));
 
         private void TickQueue(CombatUnit unit)
         {
@@ -241,7 +248,7 @@ namespace FourPillars.Combat
         private void TickAutoAttack(CombatUnit unit)
         {
             CombatUnit target = unit.Target;
-            if (Now + Epsilon < unit.nextAttackAt || !unit.CanAct || unit.Has(ControlCategory.Disarm) || !IsEnemy(unit, target)) return;
+            if (Now + Epsilon < unit.nextAttackAt || !unit.CanAct || unit.Has(ControlCategory.Disarm) || unit.IsStealthed || !CanTarget(unit, target)) return;
             if (target.Has(ControlCategory.Incapacitate) || target.Has(ControlCategory.Disorient)) return;
             if (Vector3.Distance(unit.Position, target.Position) > unit.AttackRange + RangeTolerance) return;
             FaceTo(unit, target.Position);
