@@ -39,6 +39,13 @@ namespace FourPillars.Match
             SceneManager.LoadScene(SceneNames.Match);
         }
 
+        /// <summary>Gives the player the talents saved for its class.</summary>
+        public void ApplyBuild()
+        {
+            CombatUnit unit = Player.Fighter.Unit;
+            World.SetBuild(unit, PlayerBuilds.Current(unit.Class.Id));
+        }
+
         /// <summary>Everyone to the start of their side, facing the center.</summary>
         public void PlaceFighters(bool swapSides)
         {
@@ -61,9 +68,12 @@ namespace FourPillars.Match
             while (!SceneManager.GetSceneByName(SceneNames.ArenaFourPillars).isLoaded) yield return null;
 
             ArenaNavigation.Build();
-            Spawn("Rival", rivalClass, 2).gameObject.AddComponent<RivalBrain>().Init(World);
+            Fighter rival = Spawn("Rival", rivalClass, 2);
+            World.SetBuild(rival.Unit, TalentBuild.Default(new ClassTalents(GameBalance.Current, rivalClass)));
+            rival.gameObject.AddComponent<RivalBrain>().Init(World);
             Player = Spawn("Player", playerClass, 1).gameObject.AddComponent<PlayerController>();
             Player.Init(GetComponent<CombatRunner>());
+            ApplyBuild();
             PlaceFighters(swapSides: false);
             PlayerSpawned?.Invoke(Player);
         }

@@ -76,6 +76,11 @@ namespace FourPillars.Core
         public string Field { get; }
         public string Mode { get; }
         public Values Values { get; }
+        /// <summary>What it does, to show it to the player.</summary>
+        public string Description { get; }
+        public int MaxRank => (int)Values.Get(BalanceKeys.Ranks);
+        /// <summary>Points needed in the rows before it.</summary>
+        public int PointsBefore => (int)Values.Get(BalanceKeys.PointsBefore);
 
         internal TalentData(TalentEntry entry)
         {
@@ -89,7 +94,15 @@ namespace FourPillars.Core
             AbilityId = entry.habilidad ?? "";
             Field = entry.campo ?? "";
             Mode = entry.modo ?? "";
+            Description = WithoutIconNote(entry.descripcion ?? "");
             Values = new Values(ClassId + "/" + Id, entry.valores);
+        }
+
+        // The text ends with a note for whoever draws the icon.
+        private static string WithoutIconNote(string text)
+        {
+            int note = text.IndexOf("Ícono:", StringComparison.Ordinal);
+            return (note < 0 ? text : text.Substring(0, note)).Trim();
         }
     }
 
