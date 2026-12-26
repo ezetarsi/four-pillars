@@ -143,7 +143,17 @@ namespace FourPillars.Combat
         }
 
         public float MoveSpeed(CombatUnit unit) =>
-            Math.MoveSpeed(unit.BaseSpeed * (1f + unit.Sum(e => e.SpeedBonus)), unit.Sum(e => e.Slow));
+            Math.MoveSpeed(unit.BaseSpeed * (1f + unit.Sum(e => e.SpeedBonus)), unit.Sum(e => e.Slow) + FromEnemies(unit, (enemy, target) => enemy.Passives.SlowOn(enemy, target)));
+
+        private float FromEnemies(CombatUnit target, Func<CombatUnit, CombatUnit, float> field)
+        {
+            float total = 0f;
+            foreach (CombatUnit unit in units)
+                if (unit.Owner == null && unit.Team != target.Team) total += field(unit, target);
+            return total;
+        }
+
+        internal bool Roll(float chance) => random() < chance;
 
         /// <summary>Applies the attacker's and target's bonuses to a base amount. Returns the damage done, shields included.</summary>
         public float DealDamage(CombatUnit source, CombatUnit target, float baseAmount, School school, string id,
@@ -157,12 +167,15 @@ namespace FourPillars.Combat
                 return 0f;
             }
 
+            if (from == null && Parry(source, target, id)) return 0f;
+
             var hit = new Hit(source, target, id, school, from);
             CombatUnit player = source.Owner ?? source;
             player.Passives.ModifyHit(this, player, hit, ref modifiers);
             modifiers.Bonus += source.Sum(e => e.DamageBonus);
             modifiers.ConditionalTalentBonus += source.Sum(e => e.ConditionalTalentBonus);
             modifiers.Reduction += target.Sum(e => e.DamageReduction);
+            if (school == School.Physical) modifiers.Reduction += target.PhysicalReduction;
             modifiers.Mitigation = trueDamage ? 0f : target.Mitigation(school);
             modifiers.Critical |= random() < source.CritChance;
             float damage = Math.Damage(baseAmount, modifiers);
@@ -183,7 +196,8 @@ namespace FourPillars.Combat
         {
             if (target.IsDead || target.dying) return 0f;
             bool critical = random() < source.CritChance;
-            float amount = Math.Healing(baseAmount, 0f, critical, Tide, target.Sum(e => e.HealingReduction));
+            float amount = Math.Healing(baseAmount, 0f, critical, Tide,
+                target.Sum(e => e.HealingReduction) + FromEnemies(target, (enemy, healed) => enemy.Passives.HealingReductionOn(enemy, healed)));
             amount = Mathf.Min(amount, target.MaxHealth - target.Health);
             target.Health += amount;
             if (amount > 0f) Raise(CombatEventType.Healing, source, target, id, amount, critical);
@@ -199,10 +213,12 @@ namespace FourPillars.Combat
 
         public bool InCombat(CombatUnit unit) => Now - unit.LastFightAt < CombatRules.LeaveCombatSeconds - Epsilon;
 
-        /// <summary>A stealthed enemy is only seen up close and in front, unless it is marked.</summary>
+        /// <summary>A stealthed enemy is only seen up close and in front, unless it is marked. Nobody sees into a veil from outside.</summary>
         public static bool CanSee(CombatUnit viewer, CombatUnit other) =>
-            viewer.Team == other.Team || !other.IsStealthed || other.IsRevealed
-            || (Vector3.Distance(viewer.Position, other.Position) <= CombatRules.StealthSightDistance && IsInFront(viewer, other.Position));
+            viewer.Team == other.Team || (!other.effects.Exists(e => e.Veil != null && !e.Veil.Contains(viewer.Position)) && Notices(viewer, other));
+
+        private static bool Notices(CombatUnit viewer, CombatUnit other) => !other.IsStealthed || other.IsRevealed
+            || (Vector3.Distance(viewer.Position, other.Position) <= CombatRules.StealthSightDistance + other.DetectionBonus && IsInFront(viewer, other.Position));
 
         /// <returns>False if the target is dead or immune.</returns>
         public bool ApplyEffect(CombatUnit source, CombatUnit target, Effect effect)
@@ -211,6 +227,8 @@ namespace FourPillars.Combat
             if (effect.Harmful && (effect.Control != null || IsSpell(effect.School))) target = Redirect(target);
             if (target.IsDead || target.dying || (Truce && effect.Harmful)) return false;
             if (effect.Stealth && target.effects.Exists(e => e.BlocksStealth)) return false;
+
+            if (effect.Harmful && Parry(source, target, effect.Id)) return false;
 
             float duration = effect.Duration;
             bool immune = effect.Harmful && IsImmune(target, effect.School);
@@ -275,6 +293,46 @@ namespace FourPillars.Combat
             return true;
         }
 
+        /// <summary>Ends the poisons and bleeds of a unit on the target, with all their damage left, and starts them over.</summary>
+        internal void Detonate(CombatUnit source, CombatUnit target)
+        {
+            foreach (Effect effect in target.effects.FindAll(e => e.Source == source && e.IsPoisonOrBleed))
+            {
+                float left = effect.DamagePerTick * (effect.TickCount - effect.TicksDone);
+                if (left > 0f) DealDamage(source, target, left, effect.School, effect.Id, from: effect);
+                if (target.dying) return;
+                if (!effect.Active) continue;
+                effect.StartedAt = Now;
+                effect.EndsAt = Now + effect.Duration;
+                effect.TicksDone = 0;
+                if (effect.PeriodicDamage > 0f) effect.TickCount = Mathf.Max(1, Mathf.FloorToInt(effect.Duration / effect.TickInterval + 0.001f));
+                Raise(CombatEventType.EffectApplied, source, target, effect.Id, effect.Duration);
+            }
+        }
+
+        /// <summary>Whether the target stopped a melee attack. It does it once, but with everything that attack does.</summary>
+        private bool Parry(CombatUnit source, CombatUnit target, string id)
+        {
+            Effect guard = target.effects.Find(e => e.Parried != null);
+            if (guard == null || source.Team == target.Team || !IsMelee(source, id)) return false;
+            Raise(CombatEventType.Immune, source, target, id);
+            if (guard.ParryUsed) return true;
+            guard.ParryUsed = true;
+            // Until the next tick, like a redirection.
+            guard.EndsAt = System.Math.Min(guard.EndsAt, Now);
+            guard.Parried(source);
+            return true;
+        }
+
+        private bool IsMelee(CombatUnit source, string id)
+        {
+            float melee = balance.General.Get(BalanceKeys.MeleeRange);
+            if (source.Owner != null || id == CombatRules.AutoAttackId) return source.AttackRange <= melee;
+            foreach (AbilityDefinition ability in source.Abilities)
+                if (ability.Id == Effect.KeyOf(id)) return ability.Target != TargetKind.Ground && source.Number(ability, BalanceKeys.Range) <= melee;
+            return false;
+        }
+
         private static bool IsSpell(School school) => school != School.None && school != School.Physical;
 
         private CombatUnit Redirect(CombatUnit target)
@@ -297,11 +355,23 @@ namespace FourPillars.Combat
 
         /// <summary>Removes harmful effects of one type. Bleeds and physical effects cannot be dispelled.</summary>
         /// <returns>How many it removed.</returns>
-        public int Dispel(CombatUnit target, DispelType type) =>
-            type == DispelType.Physical || type == DispelType.Bleed ? 0 : Cleanse(target, type);
+        /// <param name="by">Who removes them. The target itself if null.</param>
+        public int Dispel(CombatUnit target, DispelType type, CombatUnit by = null) =>
+            type == DispelType.Physical || type == DispelType.Bleed ? 0 : Cleanse(target, type, by);
 
         /// <summary>For the few things that also stop bleeds.</summary>
-        internal int Cleanse(CombatUnit target, DispelType type) => RemoveWhere(target, e => e.Harmful && e.DispelType == type);
+        internal int Cleanse(CombatUnit target, DispelType type, CombatUnit by = null)
+        {
+            List<Effect> found = target.effects.FindAll(e => e.Harmful && e.DispelType == type);
+            foreach (Effect effect in found) RemoveEffect(effect);
+            if (type != DispelType.Poison) return found.Count;
+            var owners = new HashSet<CombatUnit>();
+            foreach (Effect effect in found)
+                if (owners.Add(effect.Source)) effect.Source.Passives.PoisonDispelled(this, effect.Source, by ?? target);
+            return found.Count;
+        }
+
+        internal void RemoveStealth(CombatUnit unit) => RemoveWhere(unit, e => e.Stealth);
 
         public void RemoveControl(CombatUnit unit, ControlCategory category) => RemoveWhere(unit, e => e.Control == category);
 

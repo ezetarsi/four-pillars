@@ -42,5 +42,14 @@ namespace FourPillars.Combat
 
         /// <summary>After a hit made by the unit or by its summon.</summary>
         public virtual void HitDone(CombatWorld world, CombatUnit unit, in Hit hit, bool critical) { }
+
+        /// <summary>Slow on an enemy while something lasts, as a fraction.</summary>
+        public virtual float SlowOn(CombatUnit unit, CombatUnit target) => 0f;
+
+        /// <summary>Healing an enemy loses while something lasts, as a fraction.</summary>
+        public virtual float HealingReductionOn(CombatUnit unit, CombatUnit target) => 0f;
+
+        /// <summary>Someone removed poisons of the unit before their time.</summary>
+        public virtual void PoisonDispelled(CombatWorld world, CombatUnit unit, CombatUnit by) { }
     }
 }

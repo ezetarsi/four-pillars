@@ -59,7 +59,11 @@ namespace FourPillars.Combat
         private readonly float baseHealth, baseCrit, baseHaste, baseAttackRange, baseAttackInterval, baseRegen;
 
         // Fixed bonuses of its talents, as fractions except the range.
-        internal float CritBonus, RangeBonus, SpeedBonus, HealthBonus;
+        internal float CritBonus, RangeBonus, SpeedBonus, HealthBonus, PhysicalReduction;
+        /// <summary>Resource per second.</summary>
+        internal float RegenBonus;
+        /// <summary>Meters added to how far it is seen in stealth.</summary>
+        internal float DetectionBonus;
 
         public string Name { get; }
         public ClassData Class { get; }
@@ -123,7 +127,7 @@ namespace FourPillars.Combat
         internal void SetBuild(TalentBuild build)
         {
             Build = build;
-            CritBonus = RangeBonus = SpeedBonus = HealthBonus = 0f;
+            CritBonus = RangeBonus = SpeedBonus = HealthBonus = PhysicalReduction = RegenBonus = DetectionBonus = 0f;
             Passives.Setup(this);
             Abilities = kit.Where(a => a.Data.IsBase || IsUnlocked(a.Id)).ToArray();
         }
@@ -184,7 +188,7 @@ namespace FourPillars.Combat
         public float Haste => baseHaste + Sum(e => e.HasteBonus);
         public float BaseSpeed => stats.Get(BalanceKeys.MoveSpeed) * (1f + SpeedBonus);
         public float AttackRange => baseAttackRange + RangeBonus + Sum(e => e.RangeBonus);
-        public float ResourceRegen => baseRegen * (1f + Sum(e => e.ResourceRegenBonus));
+        public float ResourceRegen => (baseRegen + RegenBonus) * (1f + Sum(e => e.ResourceRegenBonus));
         public float AttackInterval => CombatMath.WithHaste(baseAttackInterval, Haste) / (1f + Sum(e => e.AttackSpeedBonus));
 
         /// <summary>How far an ability on an enemy reaches.</summary>
@@ -205,6 +209,7 @@ namespace FourPillars.Combat
         public bool IsMarked => effects.Exists(e => e.Marks);
         public bool IsRevealed => effects.Exists(e => e.Marks || e.Reveals);
         public bool IsSlowed => effects.Exists(e => e.Slow > 0f);
+        public bool IsPoisoned => effects.Exists(e => e.Harmful && e.DispelType == DispelType.Poison);
         /// <summary>Has a poison put by that unit.</summary>
         public bool IsPoisonedBy(CombatUnit source) => effects.Exists(e => e.Source == source && e.Harmful && e.DispelType == DispelType.Poison);
 

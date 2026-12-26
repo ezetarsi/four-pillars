@@ -18,6 +18,9 @@ namespace FourPillars.Combat
         /// <summary>The caster was in stealth when it started.</summary>
         public bool FromStealth { get; internal set; }
 
+        /// <summary>Who the last pulse hit, for the ones that jump around.</summary>
+        internal CombatUnit LastHit;
+
         /// <summary>A number of this ability for this caster.</summary>
         public float Number(string key) => Caster.Number(Ability, key);
 
@@ -54,6 +57,8 @@ namespace FourPillars.Combat
         public Func<AbilityUse, bool> SkipsCooldown;
         /// <summary>Extra requirement, checked before starting.</summary>
         public Func<AbilityUse, bool> Condition;
+        /// <summary>Runs when a channel starts.</summary>
+        public Action<AbilityUse> ChannelStarted;
         /// <summary>Runs when the cast ends, at once if instant, or on each pulse of a channel.</summary>
         public Action<AbilityUse> Resolve;
 

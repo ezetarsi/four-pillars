@@ -47,6 +47,7 @@ namespace FourPillars.UI
         /// <summary>Name of an ability or effect from its key.</summary>
         public static string NameOf(CombatUnit source, string id)
         {
+            id = Effect.KeyOf(id);
             if (id == CombatRules.BreakFreeId) return "Romper Cadenas";
             AbilityData data = GameBalance.Current.Abilities.FirstOrDefault(a => a.Id == id && a.ClassId == source.Class.Id);
             if (data != null) return data.Name;
