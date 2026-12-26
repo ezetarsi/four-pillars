@@ -52,6 +52,7 @@ namespace FourPillars.Combat
     public static class CombatRules
     {
         public const float FrontConeDegrees = 120f;
+        public const float BackConeDegrees = 120f;
         public const float ChestHeight = 1.2f;
         public const float DisorientBreakDamage = 0.08f;
         public const float RootBreakDamage = 0.15f;

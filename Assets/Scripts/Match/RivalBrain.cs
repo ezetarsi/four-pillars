@@ -94,6 +94,17 @@ namespace FourPillars.Match
             if (unit.Has(ControlCategory.Root) && distance > MeleeDistance) Use(RogueKit.ActOfAbsence);
             if (distance > TooClose && !Use(RogueKit.BehindTheCurtain) && !unit.IsStealthed) Use(RogueKit.Sprint);
 
+            if (!unit.IsStealthed)
+            {
+                if (IsCasting() && world.CooldownLeft(unit, RogueKit.DryKick) > 0f && Use(RogueKit.BlindingPowder)) return;
+                if (distance <= MeleeDistance * 2f)
+                {
+                    Use(RogueKit.SteelFlurry);
+                    if (IsMeleeNear()) Use(RogueKit.Riposte);
+                    if (Use(RogueKit.BladeWaltz)) return;
+                }
+            }
+
             bool finish = unit.ComboPoints >= CombatRules.MaxComboPoints - 1 || (unit.ComboPoints > 0 && life < 0.1f);
             if (finish) Use(life > 0.3f && enemy.Find(RogueKit.LaceratingCut, unit) == null ? RogueKit.LaceratingCut : RogueKit.FinalBlow);
             else if (unit.IsStealthed || !enemy.CanAct || !Use(RogueKit.BlindKnuckle)) Use(RogueKit.Stab);
@@ -128,6 +139,14 @@ namespace FourPillars.Match
             if (ability == null) return false;
             CastResult result = world.Use(unit, ability, point: point);
             return result == CastResult.Started || result == CastResult.Queued;
+        }
+
+        /// <summary>Someone who fights hand to hand is close enough to hit it.</summary>
+        private bool IsMeleeNear()
+        {
+            foreach (CombatUnit other in world.Units)
+                if (other.Team != unit.Team && !other.IsDead && other.AttackRange < TooClose && Distance(other.Position) <= other.AttackRange) return true;
+            return false;
         }
 
         private bool IsCasting() => enemy.Cast != null && world.Now - enemy.Cast.StartedAt >= Reaction;

@@ -37,7 +37,7 @@ namespace FourPillars.Combat
         /// <summary>Cuts what the target is casting and locks that school. Does nothing if it is not casting.</summary>
         public bool Interrupt(CombatUnit source, CombatUnit target, float lockSeconds)
         {
-            if (target.Cast == null) return false;
+            if (target.Cast == null || target.effects.Exists(e => e.ImmuneToDamage)) return false;
             AbilityDefinition ability = target.Cast.Ability;
             target.Cast = null;
             target.queued = null;
@@ -70,6 +70,13 @@ namespace FourPillars.Combat
             Vector3 direction = Vector3.ProjectOnPlane(point - unit.Position, Vector3.up);
             return direction.sqrMagnitude < 0.0001f
                 || Vector3.Angle(Vector3.ProjectOnPlane(unit.Forward, Vector3.up), direction) <= CombatRules.FrontConeDegrees / 2f;
+        }
+
+        public static bool IsBehind(CombatUnit unit, CombatUnit target)
+        {
+            Vector3 direction = Vector3.ProjectOnPlane(unit.Position - target.Position, Vector3.up);
+            return direction.sqrMagnitude > 0.0001f
+                && Vector3.Angle(-Vector3.ProjectOnPlane(target.Forward, Vector3.up), direction) <= CombatRules.BackConeDegrees / 2f;
         }
 
         private AbilityUse NewUse(CombatUnit caster, AbilityDefinition ability, CombatUnit target, Vector3 point) => new AbilityUse
@@ -162,6 +169,7 @@ namespace FourPillars.Combat
                 Pay(use);
                 caster.Cast = new Cast { Use = use, StartedAt = Now, EndsAt = Now + duration };
                 Raise(CombatEventType.CastStarted, caster, use.Target, ability.Id, duration);
+                ability.ChannelStarted?.Invoke(use);
                 return;
             }
 

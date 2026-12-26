@@ -37,6 +37,11 @@ namespace FourPillars.Combat
         public bool BlocksStealth;
         /// <summary>The next harmful spell or control goes to the summon.</summary>
         public bool Redirects;
+        /// <summary>Nobody outside this area can see or target the unit.</summary>
+        public Zone Veil;
+        /// <summary>Stops the next melee attack and runs with whoever made it.</summary>
+        public Action<CombatUnit> Parried;
+        internal bool ParryUsed;
         /// <summary>Hides the unit until it is hit or attacks.</summary>
         public bool Stealth;
         /// <summary>Seconds from the start in which damage does not end the stealth.</summary>
@@ -67,6 +72,11 @@ namespace FourPillars.Combat
         /// <summary>Fixed when it starts, so renewing it does not change what each tick does.</summary>
         internal float DamagePerTick, HealingPerTick;
 
+        /// <summary>Key of the ability or talent it comes from.</summary>
+        public static string KeyOf(string id) => id.Split(PartSeparator)[0];
+        /// <summary>For the second effect of the same ability: key, separator, name.</summary>
+        public const char PartSeparator = '/';
+
         public Effect(string id, float duration)
         {
             Id = id;
@@ -75,6 +85,8 @@ namespace FourPillars.Combat
 
         /// <summary>The unit cannot act nor move freely.</summary>
         public bool Incapacitates => Control == ControlCategory.Stun || Control == ControlCategory.Incapacitate || Control == ControlCategory.Disorient;
+
+        internal bool IsPoisonOrBleed => Harmful && (DispelType == DispelType.Poison || DispelType == DispelType.Bleed);
 
         internal bool BrokenByDamage(float maxHealth)
         {

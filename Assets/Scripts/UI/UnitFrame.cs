@@ -104,7 +104,7 @@ namespace FourPillars.UI
                 if (shown != effect.Id)
                 {
                     shown = effect.Id;
-                    HudStyle.ShowIcon(icon, initials, shown, HudText.NameOf(effect.Source, shown));
+                    HudStyle.ShowIcon(icon, initials, Effect.KeyOf(shown), HudText.NameOf(effect.Source, shown));
                 }
                 time.text = HudText.Seconds((float)(effect.EndsAt - world.Now));
             }

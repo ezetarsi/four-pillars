@@ -17,9 +17,9 @@ namespace FourPillars.Combat
             }
         }
 
-        private static readonly ClassPassives NoPassives = new ClassPassives(), Hunter = new HunterPassives();
+        private static readonly ClassPassives NoPassives = new ClassPassives(), Hunter = new HunterPassives(), Rogue = new RoguePassives();
 
-        internal static ClassPassives PassivesOf(string classId) => classId == HunterKit.ClassId ? Hunter : NoPassives;
+        internal static ClassPassives PassivesOf(string classId) => classId == HunterKit.ClassId ? Hunter : classId == RogueKit.ClassId ? Rogue : NoPassives;
 
         internal static void OnAdded(CombatWorld world, CombatUnit unit)
         {
