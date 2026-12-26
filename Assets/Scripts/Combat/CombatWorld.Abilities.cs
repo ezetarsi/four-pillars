@@ -11,15 +11,7 @@ namespace FourPillars.Combat
         /// <param name="target">For an enemy ability. Without it, the unit's own target.</param>
         public CastResult Use(CombatUnit caster, AbilityDefinition ability, CombatUnit target = null, Vector3 point = default)
         {
-            var use = new AbilityUse
-            {
-                World = this,
-                Ability = ability,
-                Caster = caster,
-                Target = ability.Target == TargetKind.Self ? caster : ability.Target == TargetKind.Enemy ? target ?? caster.Target : null,
-                Point = point
-            };
-
+            AbilityUse use = NewUse(caster, ability, target, point);
             CastResult result = Check(use);
             if ((result == CastResult.GlobalCooldown || result == CastResult.Busy) && WaitFor(caster) <= queueWindow)
             {
@@ -29,6 +21,10 @@ namespace FourPillars.Combat
             if (result == CastResult.Started) Begin(use);
             return result;
         }
+
+        /// <summary>What Use would answer, without using it. A wait shows as GlobalCooldown or Busy, never as Queued.</summary>
+        public CastResult CanUse(CombatUnit caster, AbilityDefinition ability, CombatUnit target = null, Vector3 point = default) =>
+            Check(NewUse(caster, ability, target, point));
 
         public float CooldownLeft(CombatUnit unit, string abilityId) =>
             unit.cooldowns.TryGetValue(abilityId, out double endsAt) ? Remaining(endsAt) : 0f;
@@ -75,6 +71,15 @@ namespace FourPillars.Combat
             return direction.sqrMagnitude < 0.0001f
                 || Vector3.Angle(Vector3.ProjectOnPlane(unit.Forward, Vector3.up), direction) <= CombatRules.FrontConeDegrees / 2f;
         }
+
+        private AbilityUse NewUse(CombatUnit caster, AbilityDefinition ability, CombatUnit target, Vector3 point) => new AbilityUse
+        {
+            World = this,
+            Ability = ability,
+            Caster = caster,
+            Target = ability.Target == TargetKind.Self ? caster : ability.Target == TargetKind.Enemy ? target ?? caster.Target : null,
+            Point = point
+        };
 
         private float Remaining(double time) => time - Now <= Epsilon ? 0f : (float)(time - Now);
 

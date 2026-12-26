@@ -19,6 +19,7 @@ namespace FourPillars.Match
         [SerializeField] private Vector3 rivalSpawn = new Vector3(0f, 0.1f, 0f);
 
         public PlayerController Player { get; private set; }
+        public CombatWorld World => GetComponent<CombatRunner>().World;
 
         /// <summary>The camera and the HUD follow this fighter.</summary>
         public event Action<PlayerController> PlayerSpawned;

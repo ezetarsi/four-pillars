@@ -32,8 +32,10 @@ namespace FourPillars.Combat
         public readonly string Id;
         public readonly float Amount;
         public readonly bool Critical;
+        /// <summary>From an effect over time.</summary>
+        public readonly bool Periodic;
 
-        public CombatEvent(CombatEventType type, double time, CombatUnit source, CombatUnit target, string id, float amount = 0f, bool critical = false)
+        public CombatEvent(CombatEventType type, double time, CombatUnit source, CombatUnit target, string id, float amount = 0f, bool critical = false, bool periodic = false)
         {
             Type = type;
             Time = time;
@@ -42,6 +44,7 @@ namespace FourPillars.Combat
             Id = id;
             Amount = amount;
             Critical = critical;
+            Periodic = periodic;
         }
     }
 

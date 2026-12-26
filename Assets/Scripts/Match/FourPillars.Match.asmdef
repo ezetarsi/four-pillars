@@ -4,7 +4,8 @@
     "references": [
         "FourPillars.Core",
         "FourPillars.Combat",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "UnityEngine.UI"
     ],
     "autoReferenced": true
 }

@@ -1,5 +1,7 @@
+using System;
 using FourPillars.Combat;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace FourPillars.Match
@@ -21,8 +23,14 @@ namespace FourPillars.Match
         private float pressedTime;
 
         public Fighter Fighter { get; private set; }
-        /// <summary>Answer to the last ability the player asked for.</summary>
-        public CastResult LastResult { get; private set; }
+        public GameControls Controls => controls;
+        /// <summary>Ground ability waiting for a click, or null.</summary>
+        public AbilityDefinition Aiming { get; private set; }
+        /// <summary>Where it would land.</summary>
+        public Vector3 AimPoint { get; private set; }
+
+        /// <summary>Answer to each ability the player asks for.</summary>
+        public event Action<AbilityDefinition, CastResult> Used;
 
         public void Init(CombatRunner combat) => runner = combat;
 
@@ -42,21 +50,35 @@ namespace FourPillars.Match
         {
             if (Fighter.Unit == null) return;
             Move();
+            Aim();
             SelectTarget();
             UseAbilities();
         }
 
-        private void UseAbilities()
+        /// <summary>Uses the ability of a slot, from its key or its button. One on the ground waits for a click.</summary>
+        public void UseSlot(int slot)
         {
             CombatUnit unit = Fighter.Unit;
-            if (controls.BreakFree.WasPressedThisFrame()) runner.World.BreakFree(unit);
-
-            int slot = controls.PressedSlot();
             if (slot < 0 || slot >= unit.Abilities.Count) return;
             AbilityDefinition ability = unit.Abilities[slot];
-            Vector3 point = default;
-            if (ability.Target == TargetKind.Ground && !GroundUnderCursor(out point)) return;
-            LastResult = runner.World.Use(unit, ability, point: point);
+            bool sameAgain = Aiming == ability;
+            Aiming = null;
+            if (ability.Target != TargetKind.Ground) Use(ability, default);
+            else if (!sameAgain) Aiming = ability;
+        }
+
+        private void Use(AbilityDefinition ability, Vector3 point) => Used?.Invoke(ability, runner.World.Use(Fighter.Unit, ability, point: point));
+
+        private void Aim()
+        {
+            if (Aiming == null) return;
+            if (GroundUnderCursor(out Vector3 point)) AimPoint = point;
+        }
+
+        private void UseAbilities()
+        {
+            if (controls.BreakFree.WasPressedThisFrame()) runner.World.BreakFree(Fighter.Unit);
+            UseSlot(controls.PressedSlot());
         }
 
         /// <summary>Where the cursor points on the floor, skipping fighters.</summary>
@@ -99,10 +121,18 @@ namespace FourPillars.Match
 
             if (controls.Cancel.WasPressedThisFrame())
             {
-                if (unit.Cast != null) runner.World.CancelCast(unit);
+                if (Aiming != null) Aiming = null;
+                else if (unit.Cast != null) runner.World.CancelCast(unit);
                 else unit.Target = null;
             }
-            if (ClickedAt(out Vector2 point)) SelectUnderCursor(point);
+            if (!ClickedAt(out Vector2 point)) return;
+            if (Aiming != null)
+            {
+                AbilityDefinition ability = Aiming;
+                Aiming = null;
+                Use(ability, AimPoint);
+            }
+            else SelectUnderCursor(point);
         }
 
         private bool ClickedAt(out Vector2 point)
@@ -116,6 +146,8 @@ namespace FourPillars.Match
                 pressedTime = Time.unscaledTime;
             }
             point = pressedAt;
+            // Clicks on the HUD belong to the HUD.
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return false;
             return mouse.leftButton.wasReleasedThisFrame && Time.unscaledTime - pressedTime <= ClickSeconds
                 && Vector2.Distance(mouse.position.ReadValue(), pressedAt) <= ClickPixels;
         }
