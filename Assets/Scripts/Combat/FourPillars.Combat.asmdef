@@ -1,0 +1,8 @@
+{
+    "name": "FourPillars.Combat",
+    "rootNamespace": "FourPillars.Combat",
+    "references": [
+        "FourPillars.Core"
+    ],
+    "autoReferenced": true
+}

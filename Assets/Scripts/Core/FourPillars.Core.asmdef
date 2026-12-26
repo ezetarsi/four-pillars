@@ -1,0 +1,7 @@
+{
+    "name": "FourPillars.Core",
+    "rootNamespace": "FourPillars.Core",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

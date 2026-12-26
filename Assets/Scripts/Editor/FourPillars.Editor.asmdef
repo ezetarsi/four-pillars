@@ -1,0 +1,17 @@
+{
+    "name": "FourPillars.Editor",
+    "rootNamespace": "FourPillars.EditorTools",
+    "references": [
+        "FourPillars.Core",
+        "FourPillars.Combat",
+        "FourPillars.Match",
+        "FourPillars.Net",
+        "FourPillars.Presentation",
+        "FourPillars.UI",
+        "FourPillars.Training"
+    ],
+    "autoReferenced": true,
+    "includePlatforms": [
+        "Editor"
+    ]
+}

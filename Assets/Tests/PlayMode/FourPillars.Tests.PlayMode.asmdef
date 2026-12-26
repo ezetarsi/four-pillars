@@ -1,0 +1,19 @@
+{
+    "name": "FourPillars.Tests.PlayMode",
+    "rootNamespace": "FourPillars.Tests",
+    "references": [
+        "FourPillars.Core",
+        "FourPillars.Match",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ]
+}

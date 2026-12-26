@@ -1,0 +1,13 @@
+{
+    "name": "FourPillars.UI",
+    "rootNamespace": "FourPillars.UI",
+    "references": [
+        "FourPillars.Core",
+        "FourPillars.Combat",
+        "FourPillars.Match",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro",
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": true
+}

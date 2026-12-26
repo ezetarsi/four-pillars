@@ -1,0 +1,3 @@
+# Resources
+
+Íconos de recursos.

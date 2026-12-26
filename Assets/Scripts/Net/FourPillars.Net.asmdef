@@ -1,0 +1,13 @@
+{
+    "name": "FourPillars.Net",
+    "rootNamespace": "FourPillars.Net",
+    "references": [
+        "FourPillars.Core",
+        "FourPillars.Combat",
+        "FourPillars.Match",
+        "Unity.Netcode.Runtime",
+        "Unity.Networking.Transport",
+        "Unity.Collections"
+    ],
+    "autoReferenced": true
+}

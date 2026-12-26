@@ -1,0 +1,3 @@
+# Status
+
+Íconos de estados.

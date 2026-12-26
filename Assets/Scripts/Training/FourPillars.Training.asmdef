@@ -1,0 +1,10 @@
+{
+    "name": "FourPillars.Training",
+    "rootNamespace": "FourPillars.Training",
+    "references": [
+        "FourPillars.Core",
+        "FourPillars.Combat",
+        "FourPillars.Match"
+    ],
+    "autoReferenced": true
+}
