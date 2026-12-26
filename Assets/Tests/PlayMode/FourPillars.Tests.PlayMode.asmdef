@@ -3,7 +3,10 @@
     "rootNamespace": "FourPillars.Tests",
     "references": [
         "FourPillars.Core",
+        "FourPillars.Combat",
         "FourPillars.Match",
+        "FourPillars.Presentation",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
