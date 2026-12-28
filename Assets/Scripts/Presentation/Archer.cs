@@ -39,17 +39,23 @@ namespace FourPillars.Presentation
         // The chest shows its left side, like any archer: both shoulders in line with the target.
         private const float OpenStance = 55f, SideStance = 95f, MaxAimAngle = 75f;
         // How far the arrow passes from the head: next to the jaw. How far back it goes depends on the arm.
-        private const float AnchorSide = 0.18f, AnchorUp = -0.06f, MinAnchor = -0.12f, MaxAnchor = 0.12f;
+        private const float AnchorSide = 0.17f, AnchorUp = -0.01f, MinAnchor = -0.12f, MaxAnchor = 0.12f;
+        // The string comes back under the chin, and the whole arm goes up to the jaw at the end.
+        private const float UnderChin = 0.06f, AnchorFrom = 0.7f;
+        // The bow goes up a little over the target and comes down to it with the draw.
+        private const float SetUpRise = 5f;
+        // With the string at the jaw the back goes on opening until the shot.
+        private const float ExpandSeconds = 1f, ExpandDegrees = 3f;
         // At full draw the forearm goes on in the line of the arrow, with the elbow a little higher.
-        private const float ElbowRise = 8f;
+        private const float ElbowRise = 4f;
         // The string hand leans to the body, more with the arm stretched, and its wrist follows the forearm more than the arrow.
         private const float FirstLean = 42f, HandLean = 18f, WristFollow = 0.7f, ForearmTwist = 0.6f;
         // The handle is round: the bow stays straight while the fist turns around it, so the wrist does not break.
         private const float FistFollow = 0.75f, MaxFistTurn = 35f;
         private static readonly Vector3 HandleCenter = new Vector3(0f, 0f, 0.04f);
-        private const float RestString = 0.16f, StringTop = 0.8f, ArmStretch = 0.985f;
-        // After the shot the hand goes on back, out of the neck, and the bow arm gives a little.
-        private const float KickSeconds = 0.28f, KickBack = 0.05f, KickOut = 0.14f, KickUp = 5f, StayBack = 0.5f;
+        private const float RestString = 0.16f, StringTop = 0.8f, ArmStretch = 0.975f;
+        // After the shot the hand goes on back, next to the face, and the elbow falls a little. The bow goes to the target, and to the left.
+        private const float KickSeconds = 0.32f, KickBack = 0.09f, KickOut = 0.03f, KickUp = 1.5f, KickLeft = 3f, KickPush = 0.012f, StayBack = 0.75f, ElbowFall = 0.9f;
         // Meters per second of the hand when it goes for the string again.
         private const float HandSpeed = 7f;
 
@@ -67,12 +73,13 @@ namespace FourPillars.Presentation
 
         private Transform spine, chest, head;
         private Transform leftArm, leftForearm, leftHand, rightArm, rightForearm, rightHand;
+        private BowLimbs limbs;
         private Arm left, right;
         private Quaternion bowTurn;
         private Vector3 handleInFist;
         private Vector3 aim, headFront, chestTop;
         private Style style = Plain;
-        private float cant, rise, lean, fullDraw = 0.6f, releasedAt = float.MinValue, handBack, handOut;
+        private float cant, rise, lean, expanded, fallen, fullDraw = 0.6f, releasedAt = float.MinValue, handBack, handOut;
         private float weight, fingers, pull, shootAt, holdUntil, drawnAt = float.MinValue;
         private bool drawing, waiting;
         private CombatUnit target;
@@ -100,11 +107,14 @@ namespace FourPillars.Presentation
             headFront = Quaternion.Inverse(head.rotation) * transform.forward;
             chestTop = Quaternion.Inverse(chest.rotation) * transform.up;
             aim = transform.forward;
+            limbs = new BowLimbs(bow.GetComponent<MeshFilter>(), bowstring);
             bowTurn = bow.localRotation;
             handleInFist = bow.localPosition + bowTurn * HandleCenter;
             left = new Arm(leftArm, leftForearm, leftHand, transform.forward);
             right = new Arm(rightArm, rightForearm, rightHand, transform.forward);
         }
+
+        private void OnDestroy() => limbs?.Destroy();
 
         /// <summary>Keeps pulling while it casts.</summary>
         /// <param name="part">Of the cast, from 0 to 1.</param>
@@ -150,6 +160,7 @@ namespace FourPillars.Presentation
             waiting = false;
             holdUntil = Time.time + HoldSeconds;
             releasedAt = Time.time;
+            limbs.Release();
             Vector3 from = bow.TransformPoint(Vector3.back * RestString);
             Instantiate(arrow, from, Quaternion.identity).Fly(from, target, color, width, style.Rise);
         }
@@ -171,7 +182,7 @@ namespace FourPillars.Presentation
             for (int i = 0; i < stringFingers.Length; i++) stringFingers[i].localRotation = Quaternion.Slerp(relaxed[i], hooked[i], fingers);
             nocked.SetActive(holds && bowstring.enabled);
             nocked.transform.localPosition = Vector3.back * StringAt(pull);
-            bowstring.SetPosition(1, Vector3.back * (holds ? StringAt(pull) : RestString));
+            limbs.Draw(holds ? StringAt(pull) : RestString);
         }
 
         private float StringAt(float pulled) => Mathf.Lerp(RestString, fullDraw, pulled);
@@ -189,13 +200,16 @@ namespace FourPillars.Presentation
             Quaternion ahead = Quaternion.Euler(0f, facing, 0f);
             Vector3 wanted = target == null ? ahead * Vector3.forward : (ArrowFlight.Chest(target) - head.position).normalized;
             float yaw = Mathf.Clamp(Mathf.DeltaAngle(facing, Quaternion.LookRotation(wanted).eulerAngles.y), -MaxAimAngle, MaxAimAngle);
-            float pitch = Mathf.Clamp(Mathf.Asin(wanted.y) * Mathf.Rad2Deg + rise + kick * KickUp, -45f, 60f);
-            Vector3 goal = Quaternion.Euler(-pitch, facing + yaw, 0f) * Vector3.forward;
+            float pitch = Mathf.Clamp(Mathf.Asin(wanted.y) * Mathf.Rad2Deg + rise + kick * KickUp + SetUpRise * (waiting || drawing ? 1f - pull : 0f), -45f, 60f);
+            Vector3 goal = Quaternion.Euler(-pitch, facing + yaw - kick * KickLeft, 0f) * Vector3.forward;
             aim = Vector3.Slerp(aim, goal, 1f - Mathf.Exp(-TurnSharpness * Time.deltaTime));
 
+            bool pulling = waiting || drawing;
+            expanded = Mathf.MoveTowards(expanded, pulling && pull >= 1f ? 1f : 0f, Time.deltaTime / (pulling ? ExpandSeconds : KickSeconds));
+            fallen = Mathf.MoveTowards(fallen, pulling ? 0f : 1f, Time.deltaTime / KickSeconds);
             Vector3 side = Vector3.Cross(Vector3.up, aim).normalized, above = Vector3.Cross(aim, side);
             // Whatever the animation does with the chest and the head, they end up in the same place.
-            float chestTurn = Mathf.DeltaAngle(Yaw(Vector3.Cross(rightArm.position - leftArm.position, Vector3.up)), facing + yaw + Mathf.Lerp(OpenStance, SideStance, waiting || drawing ? pull : 1f));
+            float chestTurn = Mathf.DeltaAngle(Yaw(Vector3.Cross(rightArm.position - leftArm.position, Vector3.up)), facing + yaw + Mathf.Lerp(OpenStance, SideStance, pulling ? pull : 1f) + ExpandDegrees * expanded);
             foreach (Transform bone in new[] { spine, chest }) Turn(bone, Vector3.up, chestTurn / 2f * amount);
             // To the target and to the sides, one after the other.
             Vector3 flat = Vector3.Cross(side, Vector3.up).normalized;
@@ -209,7 +223,7 @@ namespace FourPillars.Presentation
             // The arrow goes next to the jaw, to the target. The right arm says how far back, and the left one holds the bow somewhere on that line.
             Quaternion stands = Quaternion.LookRotation(aim, Quaternion.AngleAxis(-cant, aim) * above);
             Quaternion straight = Quaternion.LookRotation(aim, Quaternion.AngleAxis(Mathf.Lerp(FirstLean, HandLean, StringAt(pull) / fullDraw), aim) * above) * Quaternion.Inverse(hookRotation);
-            Vector3 jaw = head.position + side * AnchorSide + above * AnchorUp;
+            Vector3 jaw = head.position + side * AnchorSide + above * (AnchorUp - UnderChin * (pulling ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(AnchorFrom, 1f, pull)) : 0f));
             jaw += aim * Mathf.Clamp(FullDraw(jaw, straight * hook, side, above), MinAnchor, MaxAnchor);
             // The elbow of the bow arm points back and down, never to the string.
             Vector3 bowElbow = -side - above;
@@ -222,17 +236,17 @@ namespace FourPillars.Presentation
             toGrip = ToGrip(holds, stands);
             float full = Along(jaw - toGrip - leftArm.position, aim, left.Length * ArmStretch);
             fullDraw = Mathf.Max(RestString + 0.1f, full);
-            Vector3 grip = jaw + aim * (full - 0.03f * kick);
+            Vector3 grip = jaw + aim * (full + KickPush * kick);
             left.Reach(grip - toGrip, bowElbow, holds, amount);
             bow.localRotation = bowTurn * Quaternion.AngleAxis(-fist * amount, Vector3.up);
             bow.localPosition = handleInFist - bow.localRotation * HandleCenter;
 
             // Fingers of the right hand on the string. After letting it go the hand goes on back, along the neck.
-            float open = waiting || drawing ? 0f : Mathf.Max(kick, StayBack * Mathf.Clamp01(since * 2f));
+            float open = pulling ? 0f : Mathf.Max(kick, StayBack * Mathf.Clamp01(since * 2f));
             handBack = Mathf.MoveTowards(handBack, StringAt(pull) + KickBack * open, HandSpeed * Time.deltaTime);
             handOut = Mathf.MoveTowards(handOut, KickOut * open, HandSpeed / 3f * Time.deltaTime);
             Vector3 onString = grip - aim * handBack + side * handOut;
-            Vector3 elbowSide = side + above * 0.5f - aim;
+            Vector3 elbowSide = side + above * (0.5f - ElbowFall * fallen) - aim;
             // The hand turns with the forearm, and that moves the wrist: once to know where the forearm goes, and once for real.
             Vector3 fore = right.ForearmTo(onString - straight * hook, elbowSide);
             Quaternion pulls = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(aim, fore), WristFollow) * straight;
