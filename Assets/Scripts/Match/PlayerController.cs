@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 
 namespace FourPillars.Match
 {
-    /// <summary>Turns keyboard and mouse into orders for the player's own fighter.</summary>
-    [RequireComponent(typeof(Fighter))]
+    /// <summary>Turns keyboard and mouse into orders for the player's own fighter. Before the fighter moves, so an order shows in the same frame.</summary>
+    [RequireComponent(typeof(Fighter)), DefaultExecutionOrder(-10)]
     public sealed class PlayerController : MonoBehaviour
     {
         private const float TurnSpeed = 180f;
@@ -21,6 +21,7 @@ namespace FourPillars.Match
         private GameControls controls;
         private Vector2 pressedAt;
         private float pressedTime;
+        private bool autoRun;
 
         public Fighter Fighter { get; private set; }
         public GameControls Controls => controls;
@@ -120,7 +121,12 @@ namespace FourPillars.Match
             if (mouseSteers) strafe = Mathf.Clamp(strafe + turn, -1f, 1f);
             else if (Fighter.Unit.CanAct && turn != 0f) Fighter.Yaw += turn * TurnSpeed * Time.deltaTime;
 
-            Fighter.MoveInput = new Vector2(strafe, Axis(controls.Back, controls.Forward));
+            bool bothButtons = mouseSteers && mouse.leftButton.isPressed;
+            if (controls.AutoRun.WasPressedThisFrame()) autoRun = !autoRun;
+            else if (bothButtons || controls.Forward.WasPressedThisFrame() || controls.Back.WasPressedThisFrame()) autoRun = false;
+            float forward = Axis(controls.Back, controls.Forward);
+            if (bothButtons || autoRun) forward = 1f;
+            Fighter.MoveInput = new Vector2(strafe, forward);
             if (controls.Jump.WasPressedThisFrame()) Fighter.Jump();
         }
 

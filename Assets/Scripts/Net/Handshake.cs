@@ -10,7 +10,7 @@ namespace FourPillars.Net
     public readonly struct Handshake
     {
         /// <summary>Raise it with any change to the messages or to the snapshot of the fight.</summary>
-        private const int Protocol = 1;
+        private const int Protocol = 2;
 
         public readonly string Game;
         public readonly int BalanceVersion;

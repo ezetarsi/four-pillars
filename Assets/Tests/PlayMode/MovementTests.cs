@@ -15,6 +15,7 @@ namespace FourPillars.Tests
         private PracticeSetup match;
         private Fighter player;
         private Keyboard keyboard;
+        private Mouse mouse;
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -29,7 +30,9 @@ namespace FourPillars.Tests
         public void TearDown()
         {
             if (keyboard != null) InputSystem.RemoveDevice(keyboard);
+            if (mouse != null) InputSystem.RemoveDevice(mouse);
             keyboard = null;
+            mouse = null;
         }
 
         private IEnumerator SpeedWith(Vector2 input, System.Action<float> result)
@@ -81,6 +84,67 @@ namespace FourPillars.Tests
             }
             Assert.That(top - floor, Is.EqualTo(GameBalance.Current.General.Get(BalanceKeys.JumpHeight)).Within(0.1f));
             Assert.That(player.Unit.IsMoving, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator TurningInTheAirKeepsTheDirectionOfTheJump()
+        {
+            match.Player.enabled = false;
+            player.MoveInput = Vector2.up;
+            yield return new WaitForSeconds(0.1f);
+            player.Jump();
+            yield return null;
+            Assert.That(player.Airborne, Is.True);
+            Vector3 from = player.transform.position;
+            player.Yaw += 180f;
+            player.MoveInput = Vector2.zero;
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(player.transform.position.z - from.z, Is.GreaterThan(1.5f));
+            yield return new WaitForSeconds(0.7f);
+            Assert.That(player.Airborne, Is.False);
+            Assert.That(player.Velocity, Is.EqualTo(Vector3.zero));
+        }
+
+        [UnityTest]
+        public IEnumerator AJumpAskedRightBeforeLandingCounts()
+        {
+            player.Jump();
+            yield return new WaitForSeconds(0.1f);
+            float floor = player.Unit.Position.y, limit = Time.time + 2f;
+            // On the way down and almost there.
+            float before = floor;
+            while (Time.time < limit && !(player.Unit.Position.y < before && player.Unit.Position.y < 0.3f))
+            {
+                before = player.Unit.Position.y;
+                yield return null;
+            }
+            player.Jump();
+            yield return new WaitForSeconds(0.25f);
+            Assert.That(player.Unit.Position.y, Is.GreaterThan(0.6f));
+        }
+
+        [UnityTest]
+        public IEnumerator BothMouseButtonsRunAndAutoRunStaysOn()
+        {
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            mouse = InputSystem.AddDevice<Mouse>();
+            InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left).WithButton(MouseButton.Right));
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(player.MoveInput, Is.EqualTo(Vector2.up));
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(player.MoveInput, Is.EqualTo(Vector2.zero));
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.NumLock));
+            yield return new WaitForSeconds(0.05f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(player.MoveInput, Is.EqualTo(Vector2.up));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.S));
+            yield return new WaitForSeconds(0.05f);
+            Assert.That(player.MoveInput, Is.EqualTo(Vector2.down));
         }
 
         [UnityTest]

@@ -48,7 +48,13 @@ namespace FourPillars.Presentation
         private static readonly int Locomotion = Animator.StringToHash("Move"), Dead = Animator.StringToHash("Dead");
         private static readonly int Empty = Animator.StringToHash("Empty"), Aim = Animator.StringToHash("Aim");
         private const int WholeBody = 0, UpperBody = 1;
-        private const float Blend = 0.1f, SpeedSmoothing = 0.08f, TurnSmoothing = 12f, BackwardsAngle = 100f;
+        private const float Blend = 0.1f, SpeedSmoothing = 0.06f, BackwardsAngle = 100f;
+        // How fast the body catches up with where it looks, and the legs with where it goes.
+        private const float FacingSharpness = 25f, LegsSharpness = 14f;
+        // Meters per second of the clips at the ends of the blend tree.
+        private const float TopSpeed = 7f, TopBackSpeed = 4.5f;
+        // Without clips for these: small steps to turn in place, and a frozen stride in the air.
+        private const float TurnInPlaceDegrees = 60f, TurnInPlaceSpeed = 1.2f, AirSpeed = 3.5f, AirPace = 0.12f;
 
         [SerializeField] private ClassModel[] models;
 
@@ -56,7 +62,8 @@ namespace FourPillars.Presentation
         private CombatWorld world;
         private Animator animator;
         private Transform model;
-        private float runSpeed, busyUntil;
+        private Transform[] torso;
+        private float busyUntil, facing, lastYaw, legs;
         private bool dead, aiming, acting;
 
         private void Start()
@@ -70,7 +77,9 @@ namespace FourPillars.Presentation
             foreach (Transform part in transform) part.gameObject.SetActive(false);
             model = Instantiate(prefab, transform).transform;
             animator = model.GetComponent<Animator>();
-            runSpeed = GameBalance.Current.General.Get(BalanceKeys.RunSpeed);
+            torso = new[] { HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.Head }
+                .Select(bone => animator.GetBoneTransform(bone)).Where(bone => bone != null).ToArray();
+            facing = lastYaw = fighter.Yaw;
             world = GetComponentInParent<CombatRunner>().World;
             world.Happened += Show;
         }
@@ -116,24 +125,48 @@ namespace FourPillars.Presentation
             }
         }
 
-        /// <summary>The legs follow the movement and the head keeps looking where the fighter does.</summary>
+        /// <summary>The legs go where the movement does. The chest and the head keep looking where the fighter does.</summary>
         private void Walk()
         {
-            Vector3 local = Quaternion.Inverse(Quaternion.LookRotation(fighter.Unit.Forward)) * fighter.Velocity;
-            float speed = new Vector2(local.x, local.z).magnitude / runSpeed, turn = 0f;
-            if (speed > 0.05f && !dead)
+            float yaw = fighter.Yaw, turned = Mathf.Abs(Mathf.DeltaAngle(lastYaw, yaw)) / Mathf.Max(Time.deltaTime, 0.0001f);
+            lastYaw = yaw;
+            Vector3 local = Quaternion.Inverse(Quaternion.Euler(0f, yaw, 0f)) * fighter.Velocity;
+            float speed = new Vector2(local.x, local.z).magnitude, side = 0f, pace = 1f;
+            if (dead) speed = 0f;
+            else if (speed > 0.3f)
             {
-                turn = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
-                if (Mathf.Abs(turn) > BackwardsAngle)
+                side = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+                if (Mathf.Abs(side) > BackwardsAngle)
                 {
-                    turn -= Mathf.Sign(turn) * 180f;
+                    side -= Mathf.Sign(side) * 180f;
                     speed = -speed;
                 }
+                pace = Mathf.Max(1f, Mathf.Abs(speed) / (speed < 0f ? TopBackSpeed : TopSpeed));
             }
-            animator.SetFloat(Speed, Mathf.Clamp(speed, -1f, 1f), SpeedSmoothing, Time.deltaTime);
-            animator.SetFloat(Pace, Mathf.Max(1f, Mathf.Abs(speed)));
-            model.localRotation = Quaternion.Slerp(model.localRotation, Quaternion.Euler(0f, turn, 0f), 1f - Mathf.Exp(-TurnSmoothing * Time.deltaTime));
+            else if (turned > TurnInPlaceDegrees) speed = TurnInPlaceSpeed;
+            if (fighter.Airborne && !dead)
+            {
+                if (Mathf.Abs(speed) < AirSpeed) speed = AirSpeed;
+                pace = AirPace;
+            }
+            animator.SetFloat(Speed, Mathf.Clamp(speed, -TopBackSpeed, TopSpeed), SpeedSmoothing, Time.deltaTime);
+            animator.SetFloat(Pace, pace);
+
+            if (!dead) facing = Mathf.LerpAngle(facing, yaw, Ease(FacingSharpness));
+            legs = Mathf.Lerp(legs, side, Ease(LegsSharpness));
+            model.rotation = Quaternion.Euler(0f, facing + legs, 0f);
         }
+
+        /// <summary>After the animation, which writes the bones every frame.</summary>
+        private void LateUpdate()
+        {
+            if (animator == null) return;
+            if (Mathf.Abs(legs) < 0.5f) return;
+            foreach (Transform bone in torso) bone.rotation = Quaternion.AngleAxis(-legs / torso.Length, Vector3.up) * bone.rotation;
+        }
+
+        /// <summary>The part of the way to cover this frame, the same with any frame rate.</summary>
+        private static float Ease(float sharpness) => 1f - Mathf.Exp(-sharpness * Time.deltaTime);
 
         private void Show(CombatEvent happened)
         {

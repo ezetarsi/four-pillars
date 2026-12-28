@@ -85,6 +85,8 @@ namespace FourPillars.Combat
 
         /// <summary>Last place and facing that came from the PC that moves it. Its body goes there.</summary>
         public Vector3 NetPosition, NetForward = Vector3.forward;
+        /// <summary>When it was there, in the clock of that PC.</summary>
+        public float NetTime = float.MinValue;
 
         public CombatUnit Target;
         /// <summary>Turn to the target by itself when using an ability or attacking.</summary>

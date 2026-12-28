@@ -55,6 +55,8 @@ namespace FourPillars.Net
         private uint sent, received;
         private byte relocations;
         private float allowance, lastMoveAt;
+        // When the bodies of this PC last moved.
+        private float movedAt;
         private MemoryStream events;
         private BinaryWriter eventWriter;
 
@@ -419,6 +421,9 @@ namespace FourPillars.Net
             }));
         }
 
+        // After the fighters.
+        private void Update() => movedAt = Time.time;
+
         private void FixedUpdate()
         {
             if (closed || setup == null || !IsRivalLoaded) return;
@@ -446,6 +451,7 @@ namespace FourPillars.Net
         {
             Series series = runner.Series;
             writer.Write(++sent);
+            writer.Write(movedAt);
             writer.Write((byte)series.Phase);
             writer.Write(series.TimeLeft);
             writer.Write((byte)series.WinsOf(1));
@@ -460,6 +466,7 @@ namespace FourPillars.Net
         private void ReadSnapshot(BinaryReader reader)
         {
             uint order = reader.ReadUInt32();
+            float time = reader.ReadSingle();
             if (order <= received || runner.Series == null) return;
             received = order;
             var now = (SeriesPhase)reader.ReadByte();
@@ -470,12 +477,14 @@ namespace FourPillars.Net
             IsRivalReady = reader.ReadBoolean();
             IsReady = reader.ReadBoolean();
             World.Read(reader, Me);
+            foreach (CombatUnit unit in World.Units) unit.NetTime = time;
             runner.Series.Show(now, timeLeft, wins1, wins2, lastWinner, sidesSwapped);
         }
 
         private void WritePlace(BinaryWriter writer)
         {
             writer.Write(++sent);
+            writer.Write(movedAt);
             writer.Write(relocations);
             Write(writer, Me.Position);
             Write(writer, Me.Forward);
@@ -486,6 +495,7 @@ namespace FourPillars.Net
         private void ReadPlace(BinaryReader reader)
         {
             uint order = reader.ReadUInt32();
+            float time = reader.ReadSingle();
             byte known = reader.ReadByte();
             Vector3 position = ReadVector(reader), forward = ReadVector(reader);
             bool moving = reader.ReadBoolean();
@@ -508,6 +518,7 @@ namespace FourPillars.Net
                 return;
             }
             allowance -= distance;
+            unit.NetTime = time;
             unit.NetPosition = position;
             unit.NetForward = Vector3.ProjectOnPlane(forward, Vector3.up).normalized;
             unit.IsMoving = moving;
