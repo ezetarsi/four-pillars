@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using FourPillars.Combat;
 using FourPillars.Core;
 using FourPillars.Match;
@@ -103,6 +104,60 @@ namespace FourPillars.Tests
             yield return new WaitForSeconds(0.7f);
             Assert.That(player.Airborne, Is.False);
             Assert.That(player.Velocity, Is.EqualTo(Vector3.zero));
+        }
+
+        /// <summary>Runs away, jumps, turns with the right button, shoots and turns back before landing.</summary>
+        [UnityTest]
+        public IEnumerator JumpingAwayItCanTurnWithTheMouseShootAndKeepRunning()
+        {
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            mouse = InputSystem.AddDevice<Mouse>();
+            CombatWorld world = match.World;
+            Fighter rival = TestMatch.Rival;
+            player.Unit.Position = rival.Unit.Position + Vector3.back * 8f;
+            player.Yaw = 180f;
+            player.Unit.Target = rival.Unit;
+            int slot = player.Unit.Abilities.ToList().FindIndex(a => a.Id == HunterKit.PiercingArrow);
+            MouseState held = new MouseState().WithButton(MouseButton.Right);
+            InputSystem.QueueStateEvent(mouse, held);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(0.3f);
+            match.Player.UseSlot(slot);
+            Assert.That(world.CooldownLeft(player.Unit, HunterKit.PiercingArrow), Is.Zero);
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.Space));
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(player.Airborne, Is.True);
+            float x = player.transform.position.x;
+            yield return Turn(held);
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(player.Yaw, 0f)), Is.LessThan(5f));
+            match.Player.UseSlot(slot);
+            Assert.That(world.CooldownLeft(player.Unit, HunterKit.PiercingArrow), Is.GreaterThan(0f));
+            Assert.That(player.Airborne, Is.True);
+            Assert.That(player.Velocity.z, Is.EqualTo(-player.Unit.BaseSpeed).Within(0.2f));
+            yield return Turn(held);
+            Assert.That(player.Airborne, Is.True);
+            yield return new WaitForSeconds(0.8f);
+            Assert.That(player.Airborne, Is.False);
+            Assert.That(player.Velocity.z, Is.EqualTo(-player.Unit.BaseSpeed).Within(0.2f));
+            Assert.That(player.transform.position.x, Is.EqualTo(x).Within(0.3f));
+            Assert.That(rival.Unit.Health, Is.LessThan(rival.Unit.MaxHealth));
+        }
+
+        /// <summary>Half a turn with the mouse, in five frames.</summary>
+        private IEnumerator Turn(MouseState held)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                held.delta = new Vector2(240f, 0f);
+                InputSystem.QueueStateEvent(mouse, held);
+                yield return null;
+            }
+            held.delta = Vector2.zero;
+            InputSystem.QueueStateEvent(mouse, held);
+            yield return null;
         }
 
         [UnityTest]

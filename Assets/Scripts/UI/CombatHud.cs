@@ -43,6 +43,7 @@ namespace FourPillars.UI
             player.Used -= ShowProblem;
             player.MenuAsked -= leave.Toggle;
             match.World.Happened -= numbers.Add;
+            match.World.Happened -= ShowLostCast;
         }
 
         private void Bind(PlayerController controller)
@@ -76,9 +77,21 @@ namespace FourPillars.UI
             player.Used += ShowProblem;
             player.MenuAsked += leave.Toggle;
             match.World.Happened += numbers.Add;
+            match.World.Happened += ShowLostCast;
         }
 
-        private void ShowProblem(AbilityDefinition ability, CastResult result)
+        /// <summary>A cast that got to its end but could not reach the target.</summary>
+        private void ShowLostCast(CombatEvent e)
+        {
+            CombatUnit unit = player.Fighter.Unit;
+            if (e.Type != CombatEventType.CastCancelled || e.Source != unit || e.Target == null || e.Target == unit || e.Target.IsDead) return;
+            if (!CombatWorld.Faces(unit, e.Target)) Show(CastResult.NotInFront);
+            else if (!match.World.HasLineOfSight(unit, e.Target)) Show(CastResult.NoLineOfSight);
+        }
+
+        private void ShowProblem(AbilityDefinition ability, CastResult result) => Show(result);
+
+        private void Show(CastResult result)
         {
             string text = HudText.Of(result);
             if (text == null) return;
@@ -105,6 +118,8 @@ namespace FourPillars.UI
 
             Effect worst = unit.Effects.Where(e => e.Control != null).OrderByDescending(e => e.EndsAt).FirstOrDefault();
             control.text = worst == null ? "" : $"{HudText.Of((ControlCategory)worst.Control)}  {HudText.Seconds((float)(worst.EndsAt - world.Now))}";
+            // Attacks stop by themselves with the back turned. Someone who runs away already knows.
+            if (Time.time >= messageUntil && !unit.IsMoving && world.HasItsBackTurned(unit)) Show(CastResult.NotInFront);
             message.enabled = Time.time < messageUntil;
         }
     }

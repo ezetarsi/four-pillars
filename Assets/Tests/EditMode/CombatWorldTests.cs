@@ -178,14 +178,60 @@ namespace FourPillars.Tests
             two.Position = new Vector3(0f, 0f, 31f);
             Assert.That(world.Use(one, bolt, two), Is.EqualTo(CastResult.OutOfRange));
             two.Position = new Vector3(0f, 0f, -10f);
-            one.AutoFace = false;
             Assert.That(world.Use(one, bolt, two), Is.EqualTo(CastResult.NotInFront));
-            one.AutoFace = true;
+            Assert.That(one.Forward, Is.EqualTo(Vector3.forward));
+            one.Forward = Vector3.back;
             clear = false;
             Assert.That(world.Use(one, bolt, two), Is.EqualTo(CastResult.NoLineOfSight));
             clear = true;
             Assert.That(world.Use(one, bolt, two), Is.EqualTo(CastResult.Started));
-            Assert.That(CombatWorld.IsInFront(one, two.Position), Is.True);
+        }
+
+        [Test]
+        public void AttacksStopWithTheBackTurned()
+        {
+            one.Target = two;
+            two.Position = new Vector3(0f, 0f, 1f);
+            one.Forward = Vector3.back;
+            Run(5f);
+            AreClose(Lost(two), 0f);
+            Assert.That(world.HasItsBackTurned(one), Is.True);
+            one.Forward = Vector3.forward;
+            Assert.That(world.HasItsBackTurned(one), Is.False);
+            Run(Step);
+            Assert.That(Lost(two), Is.GreaterThan(0f));
+        }
+
+        [Test]
+        public void TurningAwayLosesTheCastAndTheChannel()
+        {
+            world.Use(one, bolt, two);
+            Run(1f);
+            one.Forward = Vector3.back;
+            Assert.That(one.Cast, Is.Not.Null);
+            Run(1.1f);
+            AreClose(Lost(two), 0f);
+            Assert.That(Count(CombatEventType.CastCancelled, "bolt"), Is.EqualTo(1));
+
+            one.Forward = Vector3.forward;
+            Assert.That(world.Use(one, rain, two), Is.EqualTo(CastResult.Started));
+            Run(1f);
+            float lost = Lost(two);
+            Assert.That(lost, Is.GreaterThan(0f));
+            one.Forward = Vector3.back;
+            Run(1f);
+            Assert.That(one.Cast, Is.Null);
+            AreClose(Lost(two), lost);
+            Assert.That(Count(CombatEventType.CastCancelled, "rain"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SomeoneFromAnotherPcGetsAFewMoreDegrees()
+        {
+            two.Position = Quaternion.Euler(0f, 80f, 0f) * Vector3.forward * 10f;
+            Assert.That(world.CanUse(one, bolt, two), Is.EqualTo(CastResult.NotInFront));
+            one.FrontSlack = 30f;
+            Assert.That(world.CanUse(one, bolt, two), Is.EqualTo(CastResult.Started));
         }
 
         [Test]

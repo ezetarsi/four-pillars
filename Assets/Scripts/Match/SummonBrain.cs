@@ -30,7 +30,11 @@ namespace FourPillars.Match
             float distance = unit.Target == null ? FollowDistance : AttackDistance;
             bool walk = unit.CanMove && Vector3.Distance(unit.Position, goal.Position) > distance;
             if (walk) fighter.WalkTowards(ArenaNavigation.NextStep(unit.Position, goal.Position, path));
-            else fighter.MoveInput = Vector2.zero;
+            else
+            {
+                fighter.MoveInput = Vector2.zero;
+                if (unit.Target != null) fighter.TurnTowards(unit.Target.Position);
+            }
         }
     }
 }

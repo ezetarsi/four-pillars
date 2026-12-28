@@ -19,7 +19,7 @@ namespace FourPillars.Match
         [SerializeField] private Vector3 spawn = new Vector3(0f, 0.1f, -26f);
 
         // Both see the other where it was a moment ago.
-        private const float OnlineRangeTolerance = 1f;
+        private const float OnlineRangeTolerance = 1f, OnlineFrontSlack = 30f;
 
         private static string chosenPlayer, chosenRival;
 
@@ -90,6 +90,7 @@ namespace FourPillars.Match
                 Fighter host = Spawn(online.IsGuest ? "Rival" : "Player", online.HostClass, 1);
                 Fighter guest = Spawn(online.IsGuest ? "Player" : "Rival", online.GuestClass, 2);
                 Rival = online.IsGuest ? host : guest;
+                if (!online.IsGuest) guest.Unit.FrontSlack = OnlineFrontSlack;
                 Control(online.IsGuest ? guest : host);
                 foreach (Fighter fighter in fighters) fighter.IsRemote = online.IsGuest ? fighter != Player.Fighter : fighter == Rival;
                 PlaceFighters(swapSides: false);
