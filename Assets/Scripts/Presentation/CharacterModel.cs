@@ -99,11 +99,19 @@ namespace FourPillars.Presentation
         /// <summary>The animator state of an ability. For a shot, the one of its legs.</summary>
         public static int? StateOf(string abilityId) => Moves.TryGetValue(abilityId, out Move move) || Stances.TryGetValue(abilityId, out move) ? move.State : (int?)null;
 
+        /// <summary>Seconds from the start of the move of an ability until it hits.</summary>
+        public static float StrikeOf(string abilityId)
+        {
+            if (!Moves.TryGetValue(abilityId, out Move move)) return 0f;
+            return move.TrailTo > 0f ? (move.TrailFrom + move.TrailTo) / 2f : PlainStrike;
+        }
+
         private static readonly int Speed = Animator.StringToHash("Speed"), Pace = Animator.StringToHash("Pace"), ActionSpeed = Animator.StringToHash("ActionSpeed"), Alert = Animator.StringToHash("Alert");
         private static readonly int Locomotion = Animator.StringToHash("Move"), Dead = Animator.StringToHash("Dead");
         private static readonly int Jump = Animator.StringToHash("Jump"), JumpRun = Animator.StringToHash("JumpRun"), Land = Animator.StringToHash("Land");
         private static readonly int TurnLeft = Animator.StringToHash("TurnLeft"), TurnRight = Animator.StringToHash("TurnRight");
         private static readonly int Empty = Animator.StringToHash("Empty");
+        private const float PlainStrike = 0.15f;
         private const int WholeBody = 0, UpperBody = 1;
         private const float Blend = 0.1f, StrikeBlend = 0.05f, StanceBlend = 0.08f, AfterShot = 0.45f, SpeedSmoothing = 0.06f, BackwardsAngle = 100f;
         // How fast the body catches up with where it looks, and the legs with where it goes.
