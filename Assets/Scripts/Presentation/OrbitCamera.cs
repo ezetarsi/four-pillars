@@ -6,13 +6,14 @@ namespace FourPillars.Presentation
 {
     /// <summary>
     /// Third person camera. Right drag turns the character with it, left drag only the camera,
-    /// and the wheel moves it closer or away.
+    /// and the wheel moves it closer or away. It reads the mouse before anyone moves and places itself after.
     /// </summary>
-    [RequireComponent(typeof(Camera))]
+    [RequireComponent(typeof(Camera)), DefaultExecutionOrder(-20)]
     public sealed class OrbitCamera : MonoBehaviour
     {
         private const float MinDistance = 2f, MaxDistance = 20f, MinPitch = -20f, MaxPitch = 80f;
-        private const float Radius = 0.25f, FocusHeight = 1.6f, FollowSpeed = 180f;
+        private const float Radius = 0.25f, FocusHeight = 1.6f, FollowSharpness = 5f, FollowMinSpeed = 20f;
+        private const float ZoomSharpness = 10f, ReleaseSharpness = 4f;
 
         [SerializeField] private PracticeSetup match;
         [SerializeField] private float degreesPerPixel = 0.15f;
@@ -20,7 +21,7 @@ namespace FourPillars.Presentation
 
         private readonly RaycastHit[] hits = new RaycastHit[16];
         private Fighter player;
-        private float yawOffset, pitch = 20f, distance = 9f;
+        private float yawOffset, pitch = 20f, distance = 9f, wantedDistance = 9f, freeDistance = 9f;
         private Vector2 cursor;
         private bool dragging;
 
@@ -38,17 +39,28 @@ namespace FourPillars.Presentation
 
         private void Follow(PlayerController controller) => player = controller.Fighter;
 
+        private void Update()
+        {
+            if (player != null && player.Unit != null) ReadMouse();
+        }
+
         // After the fighters move.
         private void LateUpdate()
         {
             if (player == null) return;
-            ReadMouse();
+            distance = Mathf.Lerp(distance, wantedDistance, Ease(ZoomSharpness));
 
             Quaternion rotation = Quaternion.Euler(pitch, player.Yaw + yawOffset, 0f);
             Vector3 focus = player.transform.position + Vector3.up * FocusHeight;
             Vector3 back = rotation * Vector3.back;
-            transform.SetPositionAndRotation(focus + back * FreeDistance(focus, back), rotation);
+            // It comes closer at once, not to see through a wall, and goes back slowly.
+            float free = FreeDistance(focus, back);
+            freeDistance = free < freeDistance ? free : Mathf.Lerp(freeDistance, free, Ease(ReleaseSharpness));
+            transform.SetPositionAndRotation(focus + back * Mathf.Min(freeDistance, distance), rotation);
         }
+
+        /// <summary>The part of the way to cover this frame, the same with any frame rate.</summary>
+        private static float Ease(float sharpness) => 1f - Mathf.Exp(-sharpness * Time.deltaTime);
 
         private void ReadMouse()
         {
@@ -66,7 +78,8 @@ namespace FourPillars.Presentation
             else if (player.MoveInput != Vector2.zero)
             {
                 // Goes back behind the character when it walks.
-                yawOffset = Mathf.MoveTowardsAngle(yawOffset, 0f, FollowSpeed * Time.deltaTime);
+                float remaining = Mathf.Abs(Mathf.DeltaAngle(yawOffset, 0f));
+                yawOffset = Mathf.MoveTowardsAngle(yawOffset, 0f, Mathf.Max(remaining * Ease(FollowSharpness), FollowMinSpeed * Time.deltaTime));
             }
             if (right && player.Unit.CanAct)
             {
@@ -75,7 +88,7 @@ namespace FourPillars.Presentation
             }
 
             float wheel = mouse.scroll.ReadValue().y;
-            if (wheel != 0f) distance = Mathf.Clamp(distance - Mathf.Sign(wheel) * metersPerNotch, MinDistance, MaxDistance);
+            if (wheel != 0f) wantedDistance = Mathf.Clamp(wantedDistance - Mathf.Sign(wheel) * metersPerNotch, MinDistance, MaxDistance);
         }
 
         /// <summary>The cursor hides while dragging and comes back to where it was.</summary>
@@ -91,8 +104,8 @@ namespace FourPillars.Presentation
         /// <summary>Stops before scenery, but not before fighters.</summary>
         private float FreeDistance(Vector3 focus, Vector3 direction)
         {
-            float free = distance;
-            int count = Physics.SphereCastNonAlloc(focus, Radius, direction, hits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float free = MaxDistance;
+            int count = Physics.SphereCastNonAlloc(focus, Radius, direction, hits, MaxDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
                 if (!(hits[i].collider is CharacterController)) free = Mathf.Min(free, hits[i].distance);
             return free;

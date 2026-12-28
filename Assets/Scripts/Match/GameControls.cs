@@ -19,6 +19,8 @@ namespace FourPillars.Match
         public InputAction StrafeLeft { get; }
         public InputAction StrafeRight { get; }
         public InputAction Jump { get; }
+        /// <summary>Keeps running until another order to go forward or back.</summary>
+        public InputAction AutoRun { get; }
         public InputAction NextTarget { get; }
         public InputAction PreviousTarget { get; }
         public InputAction Cancel { get; }
@@ -38,6 +40,8 @@ namespace FourPillars.Match
             StrafeLeft = Key("StrafeLeft", "q");
             StrafeRight = Key("StrafeRight", "e");
             Jump = Key("Jump", "space");
+            AutoRun = Key("AutoRun", "numLock");
+            AutoRun.AddBinding("<Mouse>/middleButton");
             NextTarget = Key("NextTarget", "tab");
             PreviousTarget = ShiftKey("PreviousTarget", "tab");
             Cancel = Key("Cancel", "escape");
