@@ -19,7 +19,7 @@ namespace FourPillars.Match
         private const float FallLimit = -10f;
         private const float RemoteSnapDistance = 4f;
         // One moved by another PC is in the air if it went up or down this fast a moment ago.
-        private const float RemoteAirSpeed = 2f, RemoteAirSeconds = 0.2f;
+        private const float RemoteAirSpeed = 2f, RemoteTopSeconds = 0.3f, RemoteLandSeconds = 0.06f;
         // A jump asked for a moment before landing still counts.
         private const float JumpBuffer = 0.12f;
         // In the air it keeps going where it was. From a standing jump it can only drift.
@@ -37,7 +37,7 @@ namespace FourPillars.Match
         private bool jumping, drifting;
         private Vector3 airDirection;
         private Vector3 leapVelocity;
-        private float leapEndsAt, remoteAirUntil, remoteClimb;
+        private float leapEndsAt, remoteAirUntil;
         private readonly MotionTrack track = new MotionTrack(RemoteSnapDistance);
 
         public CombatUnit Unit { get; private set; }
@@ -193,10 +193,9 @@ namespace FourPillars.Match
             bool walked = Time.deltaTime > 0f && moved.magnitude <= RemoteSnapDistance;
             Velocity = walked ? Vector3.ProjectOnPlane(moved, Vector3.up) / Time.deltaTime : Vector3.zero;
             float climb = walked ? moved.y / Time.deltaTime : 0f;
-            // At the top of a jump it hardly moves up or down, so only a stop after falling is the ground.
-            if (Mathf.Abs(climb) > RemoteAirSpeed) remoteAirUntil = Time.time + RemoteAirSeconds;
-            else if (remoteClimb < -RemoteAirSpeed) remoteAirUntil = 0f;
-            remoteClimb = climb;
+            // At the top of a jump it hardly moves up or down. After falling, a short stop is already the ground.
+            if (climb > RemoteAirSpeed) remoteAirUntil = Time.time + RemoteTopSeconds;
+            else if (climb < -RemoteAirSpeed) remoteAirUntil = Time.time + RemoteLandSeconds;
         }
 
         private Vector3 Walk()
