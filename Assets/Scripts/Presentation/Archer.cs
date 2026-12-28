@@ -37,12 +37,19 @@ namespace FourPillars.Presentation
         private const float ShotDelay = 0.15f;
         private const float RaiseSeconds = 0.09f, LowerSeconds = 0.3f, TurnSharpness = 25f, StyleSharpness = 18f;
         // The chest shows its left side, like any archer: both shoulders in line with the target.
-        private const float OpenStance = 50f, SideStance = 74f, MaxAimAngle = 75f;
-        // Where the string hand ends, from the head: out of the chest, up, and to the target.
-        private static readonly Vector3 Anchor = new Vector3(0.2f, -0.05f, 0.08f);
-        private const float RestString = 0.16f, StringTop = 0.8f, ArmStretch = 0.97f;
-        // After the shot the hand goes on back, past the ear, and the bow arm gives a little.
-        private const float KickSeconds = 0.28f, KickBack = 0.16f, KickOut = 0.1f, KickUp = 6f, StayBack = 0.6f;
+        private const float OpenStance = 55f, SideStance = 95f, MaxAimAngle = 75f;
+        // How far the arrow passes from the head: next to the jaw. How far back it goes depends on the arm.
+        private const float AnchorSide = 0.18f, AnchorUp = -0.06f, MinAnchor = -0.12f, MaxAnchor = 0.12f;
+        // At full draw the forearm goes on in the line of the arrow, with the elbow a little higher.
+        private const float ElbowRise = 8f;
+        // The string hand leans to the body, more with the arm stretched, and its wrist follows the forearm more than the arrow.
+        private const float FirstLean = 42f, HandLean = 18f, WristFollow = 0.7f, ForearmTwist = 0.6f;
+        // The handle is round: the bow stays straight while the fist turns around it, so the wrist does not break.
+        private const float FistFollow = 0.75f, MaxFistTurn = 35f;
+        private static readonly Vector3 HandleCenter = new Vector3(0f, 0f, 0.04f);
+        private const float RestString = 0.16f, StringTop = 0.8f, ArmStretch = 0.985f;
+        // After the shot the hand goes on back, out of the neck, and the bow arm gives a little.
+        private const float KickSeconds = 0.28f, KickBack = 0.05f, KickOut = 0.14f, KickUp = 5f, StayBack = 0.5f;
         // Meters per second of the hand when it goes for the string again.
         private const float HandSpeed = 7f;
 
@@ -60,6 +67,9 @@ namespace FourPillars.Presentation
 
         private Transform spine, chest, head;
         private Transform leftArm, leftForearm, leftHand, rightArm, rightForearm, rightHand;
+        private Arm left, right;
+        private Quaternion bowTurn;
+        private Vector3 handleInFist;
         private Vector3 aim, headFront, chestTop;
         private Style style = Plain;
         private float cant, rise, lean, fullDraw = 0.6f, releasedAt = float.MinValue, handBack, handOut;
@@ -90,6 +100,10 @@ namespace FourPillars.Presentation
             headFront = Quaternion.Inverse(head.rotation) * transform.forward;
             chestTop = Quaternion.Inverse(chest.rotation) * transform.up;
             aim = transform.forward;
+            bowTurn = bow.localRotation;
+            handleInFist = bow.localPosition + bowTurn * HandleCenter;
+            left = new Arm(leftArm, leftForearm, leftHand, transform.forward);
+            right = new Arm(rightArm, rightForearm, rightHand, transform.forward);
         }
 
         /// <summary>Keeps pulling while it casts.</summary>
@@ -192,29 +206,51 @@ namespace FourPillars.Presentation
             Turn(head, Vector3.up, Mathf.DeltaAngle(Yaw(head.rotation * headFront), Yaw(aim)) * amount);
             Turn(head, side, Vector3.SignedAngle(head.rotation * headFront, aim, side) * 0.7f * amount);
 
-            // The arrow goes from the chin to the target, out of the chest. The left arm holds the bow somewhere on that line.
-            Vector3 chin = head.position + side * Anchor.x + above * Anchor.y + aim * Anchor.z;
+            // The arrow goes next to the jaw, to the target. The right arm says how far back, and the left one holds the bow somewhere on that line.
             Quaternion stands = Quaternion.LookRotation(aim, Quaternion.AngleAxis(-cant, aim) * above);
-            Quaternion leftWas = leftHand.localRotation, rightWas = rightHand.localRotation;
-            Quaternion holds = stands * Quaternion.Inverse(bow.localRotation);
-            Vector3 inFist = holds * Vector3.Scale(bow.localPosition, leftHand.lossyScale);
-            float reach = Vector3.Distance(leftArm.position, leftForearm.position) + Vector3.Distance(leftForearm.position, leftHand.position);
-            float full = Along(chin - inFist - leftArm.position, aim, reach * ArmStretch);
+            Quaternion straight = Quaternion.LookRotation(aim, Quaternion.AngleAxis(Mathf.Lerp(FirstLean, HandLean, StringAt(pull) / fullDraw), aim) * above) * Quaternion.Inverse(hookRotation);
+            Vector3 jaw = head.position + side * AnchorSide + above * AnchorUp;
+            jaw += aim * Mathf.Clamp(FullDraw(jaw, straight * hook, side, above), MinAnchor, MaxAnchor);
+            // The elbow of the bow arm points back and down, never to the string.
+            Vector3 bowElbow = -side - above;
+            Quaternion holds = stands * Quaternion.Inverse(bowTurn);
+            Vector3 toGrip = ToGrip(holds, stands);
+            fullDraw = Along(jaw - toGrip - leftArm.position, aim, left.Length * ArmStretch);
+            Vector3 up = stands * Vector3.up, bowFore = left.ForearmTo(jaw + aim * fullDraw - toGrip, bowElbow);
+            float fist = Mathf.Clamp(Vector3.SignedAngle(aim, Vector3.ProjectOnPlane(bowFore, up), up) * FistFollow, -MaxFistTurn, MaxFistTurn);
+            holds = Quaternion.AngleAxis(fist, up) * holds;
+            toGrip = ToGrip(holds, stands);
+            float full = Along(jaw - toGrip - leftArm.position, aim, left.Length * ArmStretch);
             fullDraw = Mathf.Max(RestString + 0.1f, full);
-            Vector3 grip = chin + aim * (full - 0.05f * kick);
-            Reach(leftArm, leftForearm, leftHand, grip - inFist, Vector3.down - side * 0.8f, amount);
-            leftHand.rotation = holds;
-            leftHand.localRotation = Quaternion.Slerp(leftWas, leftHand.localRotation, amount);
+            Vector3 grip = jaw + aim * (full - 0.03f * kick);
+            left.Reach(grip - toGrip, bowElbow, holds, amount);
+            bow.localRotation = bowTurn * Quaternion.AngleAxis(-fist * amount, Vector3.up);
+            bow.localPosition = handleInFist - bow.localRotation * HandleCenter;
 
-            // Fingers of the right hand on the string. After letting it go the hand flies back, with the elbow behind.
+            // Fingers of the right hand on the string. After letting it go the hand goes on back, along the neck.
             float open = waiting || drawing ? 0f : Mathf.Max(kick, StayBack * Mathf.Clamp01(since * 2f));
             handBack = Mathf.MoveTowards(handBack, StringAt(pull) + KickBack * open, HandSpeed * Time.deltaTime);
-            handOut = Mathf.MoveTowards(handOut, KickOut * open, HandSpeed / 4f * Time.deltaTime);
+            handOut = Mathf.MoveTowards(handOut, KickOut * open, HandSpeed / 3f * Time.deltaTime);
             Vector3 onString = grip - aim * handBack + side * handOut;
-            Quaternion pulls = stands * Quaternion.Inverse(hookRotation);
-            Reach(rightArm, rightForearm, rightHand, onString - pulls * hook, side * 0.75f + above * 0.45f - aim, amount);
-            rightHand.rotation = pulls;
-            rightHand.localRotation = Quaternion.Slerp(rightWas, rightHand.localRotation, amount);
+            Vector3 elbowSide = side + above * 0.5f - aim;
+            // The hand turns with the forearm, and that moves the wrist: once to know where the forearm goes, and once for real.
+            Vector3 fore = right.ForearmTo(onString - straight * hook, elbowSide);
+            Quaternion pulls = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(aim, fore), WristFollow) * straight;
+            right.Reach(onString - pulls * hook, elbowSide, pulls, amount);
+        }
+
+        /// <summary>From the wrist to the bow, with the handle in the fist.</summary>
+        private Vector3 ToGrip(Quaternion hand, Quaternion bowStands) =>
+            hand * Vector3.Scale(handleInFist, leftHand.lossyScale) - bowStands * Vector3.Scale(HandleCenter, bow.lossyScale);
+
+        /// <summary>How far along the arrow the string ends, so the forearm is in line with it.</summary>
+        /// <param name="toHook">From the wrist to the string.</param>
+        private float FullDraw(Vector3 jaw, Vector3 toHook, Vector3 side, Vector3 above)
+        {
+            Vector3 shoulder = rightArm.position - (jaw - toHook);
+            float across = Vector3.Dot(shoulder, side), up = Vector3.Dot(shoulder, above) - right.Fore * Mathf.Sin(ElbowRise * Mathf.Deg2Rad);
+            float behind = Mathf.Sqrt(Mathf.Max(0f, right.Upper * right.Upper - across * across - up * up));
+            return Vector3.Dot(shoulder, aim) - behind + right.Fore * Mathf.Cos(ElbowRise * Mathf.Deg2Rad);
         }
 
         /// <summary>How far to go from a point in a direction to be at a distance from the origin.</summary>
@@ -228,20 +264,73 @@ namespace FourPillars.Presentation
 
         private static void Turn(Transform bone, Vector3 axis, float degrees) => bone.rotation = Quaternion.AngleAxis(degrees, axis) * bone.rotation;
 
-        /// <summary>Bends an arm so the hand gets there, with the elbow towards a side.</summary>
-        private static void Reach(Transform upper, Transform fore, Transform hand, Vector3 point, Vector3 elbowSide, float amount)
+        /// <summary>An arm that bends only like an arm: the elbow has one hinge, and the forearm shares the turn of the hand.</summary>
+        private sealed class Arm
         {
-            Quaternion upperBefore = upper.localRotation, foreBefore = fore.localRotation;
-            float a = Vector3.Distance(upper.position, fore.position), b = Vector3.Distance(fore.position, hand.position);
-            Vector3 way = point - upper.position, along = way.normalized;
-            float length = Mathf.Clamp(way.magnitude, Mathf.Abs(a - b) + 0.05f, (a + b) * 0.995f);
-            float before = (a * a + length * length - b * b) / (2f * length);
-            Vector3 outward = Vector3.ProjectOnPlane(elbowSide, along).normalized;
-            Vector3 elbow = upper.position + along * before + outward * Mathf.Sqrt(Mathf.Max(0f, a * a - before * before));
-            upper.rotation = Quaternion.FromToRotation(fore.position - upper.position, elbow - upper.position) * upper.rotation;
-            fore.rotation = Quaternion.FromToRotation(hand.position - fore.position, upper.position + along * length - fore.position) * fore.rotation;
-            upper.localRotation = Quaternion.Slerp(upperBefore, upper.localRotation, amount);
-            fore.localRotation = Quaternion.Slerp(foreBefore, fore.localRotation, amount);
+            private readonly Transform upper, fore, hand;
+            // Where each bone looks when the elbow closes, and the hand at rest, in the space of the bone.
+            private readonly Vector3 upperFront, foreFront;
+            private readonly Quaternion handRest;
+
+            public readonly float Upper, Fore;
+            public float Length => Upper + Fore;
+
+            /// <summary>Has to be made with the arms at rest.</summary>
+            /// <param name="front">Of the body: a hanging or open arm closes to the front.</param>
+            public Arm(Transform upper, Transform fore, Transform hand, Vector3 front)
+            {
+                this.upper = upper;
+                this.fore = fore;
+                this.hand = hand;
+                Upper = Vector3.Distance(upper.position, fore.position);
+                Fore = Vector3.Distance(fore.position, hand.position);
+                upperFront = Quaternion.Inverse(upper.rotation) * front;
+                foreFront = Quaternion.Inverse(fore.rotation) * front;
+                handRest = hand.localRotation;
+            }
+
+            private Vector3 Elbow(Vector3 wrist, Vector3 elbowSide, out Vector3 reached, out Vector3 outward)
+            {
+                Vector3 way = wrist - upper.position, along = way.normalized;
+                float length = Mathf.Clamp(way.magnitude, Mathf.Abs(Upper - Fore) + 0.05f, Length * 0.995f);
+                float before = (Upper * Upper + length * length - Fore * Fore) / (2f * length);
+                outward = Vector3.ProjectOnPlane(elbowSide, along).normalized;
+                reached = upper.position + along * length;
+                return upper.position + along * before + outward * Mathf.Sqrt(Mathf.Max(0f, Upper * Upper - before * before));
+            }
+
+            /// <summary>Where the forearm would point.</summary>
+            public Vector3 ForearmTo(Vector3 wrist, Vector3 elbowSide)
+            {
+                Vector3 elbow = Elbow(wrist, elbowSide, out Vector3 reached, out _);
+                return (reached - elbow).normalized;
+            }
+
+            public void Reach(Vector3 wrist, Vector3 elbowSide, Quaternion handTurn, float amount)
+            {
+                Quaternion upperWas = upper.localRotation, foreWas = fore.localRotation, handWas = hand.localRotation;
+                Vector3 elbow = Elbow(wrist, elbowSide, out Vector3 reached, out Vector3 outward);
+                Point(upper, fore, elbow, upperFront, -outward);
+                Point(fore, hand, reached, foreFront, -outward);
+
+                Vector3 axis = (reached - elbow).normalized;
+                Quaternion turn = handTurn * Quaternion.Inverse(fore.rotation * handRest);
+                float twist = 2f * Mathf.Atan2(Vector3.Dot(new Vector3(turn.x, turn.y, turn.z), axis), turn.w) * Mathf.Rad2Deg;
+                Turn(fore, axis, Mathf.DeltaAngle(0f, twist) * ForearmTwist);
+                hand.rotation = handTurn;
+
+                upper.localRotation = Quaternion.Slerp(upperWas, upper.localRotation, amount);
+                fore.localRotation = Quaternion.Slerp(foreWas, fore.localRotation, amount);
+                hand.localRotation = Quaternion.Slerp(handWas, hand.localRotation, amount);
+            }
+
+            /// <summary>Points a bone to a place, with its front as near as possible to a direction.</summary>
+            private static void Point(Transform bone, Transform next, Vector3 to, Vector3 front, Vector3 goal)
+            {
+                bone.rotation = Quaternion.FromToRotation(next.position - bone.position, to - bone.position) * bone.rotation;
+                Vector3 axis = (to - bone.position).normalized;
+                Turn(bone, axis, Vector3.SignedAngle(Vector3.ProjectOnPlane(bone.rotation * front, axis), Vector3.ProjectOnPlane(goal, axis), axis));
+            }
         }
     }
 }

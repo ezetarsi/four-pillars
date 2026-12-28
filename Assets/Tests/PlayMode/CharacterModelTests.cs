@@ -170,6 +170,34 @@ namespace FourPillars.Tests
             Assert.That(Vector3.Dot(elbow - head, right), Is.GreaterThan(0.08f));
             Assert.That(Vector3.Dot(hand - elbow, aim), Is.GreaterThan(0.1f));
             Assert.That(Vector3.Distance(hand, At(HumanBodyBones.LeftLowerArm)), Is.GreaterThan(0.3f));
+            // The forearm goes on in the line of the arrow.
+            Assert.That(Vector3.Angle(hand - elbow, aim), Is.LessThan(20f));
+        }
+
+        [UnityTest]
+        public IEnumerator TheArcherBendsLikeAPerson()
+        {
+            yield return TestMatch.LoadInCombat();
+            TestMatch.Match.Player.enabled = false;
+            Fighter hunter = TestMatch.Match.Player.Fighter, rogue = TestMatch.Rival;
+            hunter.Unit.Position = new Vector3(-3f, 0.1f, -14f);
+            rogue.Unit.Position = new Vector3(3f, 0.1f, -5f);
+            hunter.Unit.Target = rogue.Unit;
+            var animator = hunter.GetComponentInChildren<Animator>();
+            int[] joints = Enumerable.Range(0, HumanTrait.MuscleCount)
+                .Where(i => new[] { "Arm Down-Up", "Arm Front-Back", "Arm Twist In-Out", "Forearm Stretch", "Forearm Twist In-Out", "Hand Down-Up", "Hand In-Out" }.Any(HumanTrait.MuscleName[i].EndsWith)).ToArray();
+            var pose = new HumanPose();
+            using var reader = new HumanPoseHandler(animator.avatar, animator.transform);
+            yield return null;
+            TestMatch.Match.World.Use(hunter.Unit, hunter.Unit.Ability(HunterKit.SteadyShot));
+            float start = Time.time;
+            while (Time.time - start < 2f)
+            {
+                yield return new WaitForSeconds(0.1f);
+                reader.GetHumanPose(ref pose);
+                // 1 is as far as the joint of a person goes.
+                foreach (int i in joints) Assert.That(Mathf.Abs(pose.muscles[i]), Is.LessThan(1.1f), $"{HumanTrait.MuscleName[i]} at {Time.time - start:F1} s");
+            }
         }
 
         [UnityTest]
