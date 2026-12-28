@@ -71,14 +71,31 @@ namespace FourPillars.Match
 
             float distance = Distance(enemy.Position);
             bool shoots = unit.Class.Id == HunterKit.ClassId;
-            if (unit.Cast != null && !unit.Cast.Ability.CastWhileMoving)
+            bool casting = unit.Cast != null && !unit.Cast.Ability.CastWhileMoving;
+            if (!casting && shoots && distance < SafeDistance && (!enemy.CanMove || enemy.Effects.Any(e => e.Slow > 0f))) Flee();
+            else if (!casting && (distance > (shoots ? ShootDistance : MeleeDistance) || !world.HasLineOfSight(unit, enemy))) Walk(enemy.Position);
+            else
             {
                 fighter.MoveInput = Vector2.zero;
-                return;
+                fighter.TurnTowards(enemy.Position);
             }
-            if (shoots && distance < SafeDistance && (!enemy.CanMove || enemy.Effects.Any(e => e.Slow > 0f))) Walk(AwayFromEnemy());
-            else if (distance > (shoots ? ShootDistance : MeleeDistance) || !world.HasLineOfSight(unit, enemy)) Walk(enemy.Position);
-            else fighter.MoveInput = Vector2.zero;
+        }
+
+        /// <summary>Runs away. To shoot meanwhile it jumps, turns in the air, which does not slow it down, and turns back.</summary>
+        private void Flee()
+        {
+            bool shoot = unit.CanMove && world.HasLineOfSight(unit, enemy) && (IsReady(HunterKit.PiercingArrow) || (IsReady(HunterKit.PoisonArrow) && enemy.Find(HunterKit.PoisonArrow, unit) == null));
+            if (shoot && !fighter.Airborne) fighter.Jump();
+            bool turned = shoot && fighter.Airborne;
+            Walk(AwayFromEnemy(), turned ? enemy.Position : (Vector3?)null);
+            if (turned && CombatWorld.IsInFront(unit, enemy.Position)) nextThink = 0f;
+        }
+
+        /// <summary>It could use it right now if it looked at the enemy.</summary>
+        private bool IsReady(string id)
+        {
+            AbilityDefinition ability = unit.Abilities.FirstOrDefault(a => a.Id == id);
+            return ability != null && unit.CanAct && world.GlobalCooldownLeft(unit) <= 0f && world.CooldownLeft(unit, id) <= 0f && unit.Number(ability, BalanceKeys.Cost) <= unit.Resource;
         }
 
         private void ThinkAsRogue()
@@ -118,9 +135,8 @@ namespace FourPillars.Match
             if (distance < TooClose)
             {
                 if (enemy.CanMove && Use(HunterKit.HuntingNet)) return;
-                // The leap goes backwards, so first it has to look at the enemy.
-                unit.Forward = Vector3.ProjectOnPlane(enemy.Position - unit.Position, Vector3.up).normalized;
-                if (Use(HunterKit.Retreat) || Use(HunterKit.FrostTrap, unit.Position)) return;
+                // The leap goes backwards, so it has to be looking at the enemy.
+                if ((CombatWorld.IsInFront(unit, enemy.Position) && Use(HunterKit.Retreat)) || Use(HunterKit.FrostTrap, unit.Position)) return;
             }
             if (distance < SafeDistance && Use(HunterKit.SpikeTrap, enemy.Position)) return;
             Use(HunterKit.HawkEye);
@@ -167,7 +183,7 @@ namespace FourPillars.Match
 
         private float Distance(Vector3 point) => Vector3.ProjectOnPlane(point - unit.Position, Vector3.up).magnitude;
 
-        private void Walk(Vector3 goal) => fighter.WalkTowards(ArenaNavigation.NextStep(unit.Position, goal, path));
+        private void Walk(Vector3 goal, Vector3? look = null) => fighter.WalkTowards(ArenaNavigation.NextStep(unit.Position, goal, path), look);
 
         /// <summary>Of the points it knows, the one farthest from the enemy that is not past it.</summary>
         private Vector3 AwayFromEnemy()

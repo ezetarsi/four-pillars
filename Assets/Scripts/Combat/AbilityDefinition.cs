@@ -53,6 +53,8 @@ namespace FourPillars.Combat
         public bool Moves;
         /// <summary>Using it on an enemy does not reveal the caster.</summary>
         public bool KeepsStealth;
+        /// <summary>On an enemy, without having to look at it.</summary>
+        public bool AnyFacing;
         /// <summary>Its cooldown does not start.</summary>
         public Func<AbilityUse, bool> SkipsCooldown;
         /// <summary>Extra requirement, checked before starting.</summary>

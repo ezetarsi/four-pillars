@@ -65,12 +65,18 @@ namespace FourPillars.Combat
             return hasLineOfSight(from + chest, to + chest);
         }
 
-        public static bool IsInFront(CombatUnit unit, Vector3 point)
+        public static bool IsInFront(CombatUnit unit, Vector3 point) => IsInFront(unit, point, 0f);
+
+        private static bool IsInFront(CombatUnit unit, Vector3 point, float slack)
         {
             Vector3 direction = Vector3.ProjectOnPlane(point - unit.Position, Vector3.up);
-            return direction.sqrMagnitude < 0.0001f
-                || Vector3.Angle(Vector3.ProjectOnPlane(unit.Forward, Vector3.up), direction) <= CombatRules.FrontConeDegrees / 2f;
+            // One on top of the other has no front.
+            return direction.magnitude < CombatRules.SamePlaceDistance
+                || Vector3.Angle(Vector3.ProjectOnPlane(unit.Forward, Vector3.up), direction) <= CombatRules.FrontConeDegrees / 2f + slack;
         }
+
+        /// <summary>Looks at the target well enough to attack it.</summary>
+        public static bool Faces(CombatUnit unit, CombatUnit target) => unit.AutoFace || IsInFront(unit, target.Position, unit.FrontSlack);
 
         public static bool IsBehind(CombatUnit unit, CombatUnit target)
         {
@@ -139,7 +145,7 @@ namespace FourPillars.Combat
 
             if (!CanTarget(caster, use.Target)) return CastResult.NoTarget;
             if (Vector3.Distance(caster.Position, use.Target.Position) > range) return CastResult.OutOfRange;
-            if (!caster.AutoFace && !IsInFront(caster, use.Target.Position)) return CastResult.NotInFront;
+            if (!use.Ability.AnyFacing && !Faces(caster, use.Target)) return CastResult.NotInFront;
             return HasLineOfSight(caster, use.Target) ? CastResult.Started : CastResult.NoLineOfSight;
         }
 
@@ -153,7 +159,6 @@ namespace FourPillars.Combat
         {
             CombatUnit caster = use.Caster;
             AbilityDefinition ability = use.Ability;
-            Face(caster, use);
             use.FromStealth = caster.IsStealthed;
             if (ability.Target == TargetKind.Enemy && !ability.KeepsStealth) RemoveWhere(caster, e => e.Stealth);
             if (!ability.OffGlobalCooldown)
@@ -197,17 +202,6 @@ namespace FourPillars.Combat
             if (cooldown > 0f && use.Ability.SkipsCooldown?.Invoke(use) != true) use.Caster.cooldowns[use.Ability.Id] = Now + cooldown;
         }
 
-        private static void Face(CombatUnit unit, AbilityUse use)
-        {
-            if (use.Ability.Target == TargetKind.Enemy) FaceTo(unit, use.Target.Position);
-        }
-
-        private static void FaceTo(CombatUnit unit, Vector3 point)
-        {
-            Vector3 direction = Vector3.ProjectOnPlane(point - unit.Position, Vector3.up);
-            if (unit.AutoFace && direction.sqrMagnitude > 0.0001f && !IsInFront(unit, point)) unit.Forward = direction.normalized;
-        }
-
         private void TickCast(CombatUnit unit)
         {
             Cast cast = unit.Cast;
@@ -234,7 +228,9 @@ namespace FourPillars.Combat
             {
                 if (!StillValid(cast.Use))
                 {
-                    CancelCast(unit);
+                    unit.Cast = null;
+                    unit.queued = null;
+                    Raise(CombatEventType.CastCancelled, unit, cast.Use.Target, cast.Ability.Id);
                     return;
                 }
                 cast.PulsesDone++;
@@ -246,9 +242,9 @@ namespace FourPillars.Combat
             }
         }
 
-        /// <summary>A target that died, vanished or went behind a pillar makes the cast fail when it ends.</summary>
+        /// <summary>A target that died, vanished, went behind a pillar or is no longer in front makes the cast fail when it ends.</summary>
         private bool StillValid(AbilityUse use) => use.Ability.Target != TargetKind.Enemy
-            || (CanTarget(use.Caster, use.Target) && HasLineOfSight(use.Caster, use.Target));
+            || (CanTarget(use.Caster, use.Target) && (use.Ability.AnyFacing || Faces(use.Caster, use.Target)) && HasLineOfSight(use.Caster, use.Target));
 
         private void TickQueue(CombatUnit unit)
         {
@@ -262,15 +258,23 @@ namespace FourPillars.Combat
         private void TickAutoAttack(CombatUnit unit)
         {
             CombatUnit target = unit.Target;
-            if (Truce) return;
-            if (Now + Epsilon < unit.nextAttackAt || !unit.CanAct || unit.Has(ControlCategory.Disarm) || unit.IsStealthed || !CanTarget(unit, target)) return;
-            if (target.Has(ControlCategory.Incapacitate) || target.Has(ControlCategory.Disorient)) return;
-            if (Vector3.Distance(unit.Position, target.Position) > unit.AttackRange + RangeTolerance) return;
-            FaceTo(unit, target.Position);
-            if (!IsInFront(unit, target.Position) || !HasLineOfSight(unit, target)) return;
+            if (Now + Epsilon < unit.nextAttackAt || !IsInReach(unit) || !Faces(unit, target)) return;
+            if (unit.AutoFace && !IsInFront(unit, target.Position)) unit.Forward = Vector3.ProjectOnPlane(target.Position - unit.Position, Vector3.up).normalized;
 
             unit.nextAttackAt = Now + unit.AttackInterval;
             DealDamage(unit, target, unit.AttackDamage, School.Physical, CombatRules.AutoAttackId);
+        }
+
+        /// <summary>It would be attacking its target if it looked at it.</summary>
+        public bool HasItsBackTurned(CombatUnit unit) => IsInReach(unit) && !Faces(unit, unit.Target);
+
+        /// <summary>It can attack its target, wherever it looks.</summary>
+        private bool IsInReach(CombatUnit unit)
+        {
+            CombatUnit target = unit.Target;
+            if (Truce || !unit.CanAct || unit.Has(ControlCategory.Disarm) || unit.IsStealthed || !CanTarget(unit, target)) return false;
+            if (target.Has(ControlCategory.Incapacitate) || target.Has(ControlCategory.Disorient)) return false;
+            return Vector3.Distance(unit.Position, target.Position) <= unit.AttackRange + RangeTolerance && HasLineOfSight(unit, target);
         }
 
         private void CancelCastIfControlled(CombatUnit unit, Effect effect)

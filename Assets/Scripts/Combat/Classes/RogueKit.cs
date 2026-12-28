@@ -101,6 +101,7 @@ namespace FourPillars.Combat
             behindTheCurtain.OffGlobalCooldown = true;
             behindTheCurtain.Moves = true;
             behindTheCurtain.KeepsStealth = true;
+            behindTheCurtain.AnyFacing = true;
             behindTheCurtain.Resolve = use => GoBehind(use, use.Target);
 
             AbilityDefinition stealth = New(Stealth);

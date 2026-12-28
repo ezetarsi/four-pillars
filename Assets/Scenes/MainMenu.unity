@@ -240,6 +240,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 489bdd390bad3b748a84a0d625388ce4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: FourPillars.UI::FourPillars.UI.MainMenu
+  background: {fileID: 21300000, guid: aa3558088c19a0a47a81a07bac1f54c4, type: 3}
+  logo: {fileID: 21300000, guid: 0ae2530d547084147802ca82f2f7f0a1, type: 3}
+  hunter: {fileID: 21300000, guid: 54da3793f6193224480573f5ef9abcdd, type: 3}
+  rogue: {fileID: 21300000, guid: 00579eb5af804e748ba70b4ce2969b20, type: 3}
 --- !u!4 &1918960942
 Transform:
   m_ObjectHideFlags: 0

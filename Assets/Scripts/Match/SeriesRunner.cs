@@ -32,9 +32,19 @@ namespace FourPillars.Match
         private void OnChanged(SeriesPhase phase)
         {
             gates.SetActive(phase == SeriesPhase.Preparation);
-            if (phase == SeriesPhase.Preparation) match.PlaceFighters(Series.SidesSwapped);
+            if (phase == SeriesPhase.Preparation && !match.World.IsReplica) match.PlaceFighters(Series.SidesSwapped);
         }
 
-        private void FixedUpdate() => Series?.Tick(Time.fixedDeltaTime);
+        /// <summary>The player wants to start already. Online, both have to.</summary>
+        public void Ready()
+        {
+            if (OnlineMatch.Current != null) OnlineMatch.Current.Ready();
+            else Series?.Ready();
+        }
+
+        private void FixedUpdate()
+        {
+            if (Series != null && !match.World.IsReplica) Series.Tick(Time.fixedDeltaTime);
+        }
     }
 }

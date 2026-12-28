@@ -5,6 +5,7 @@
         "FourPillars.Core",
         "FourPillars.Combat",
         "FourPillars.Match",
+        "FourPillars.Net",
         "UnityEngine.UI",
         "Unity.TextMeshPro",
         "Unity.InputSystem"

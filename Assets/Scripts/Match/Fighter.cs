@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using FourPillars.Combat;
 using FourPillars.Core;
@@ -15,7 +16,12 @@ namespace FourPillars.Match
     {
         private const float Gravity = 20f;
         private const float WanderChange = 0.8f;
+        // Degrees per second of whatever does not turn with the mouse or the keys.
+        private const float TurnSpeed = 360f;
         private const float FallLimit = -10f;
+        private const float RemoteSnapDistance = 4f;
+        // One moved by another PC is in the air if it went up or down this fast a moment ago.
+        private const float RemoteAirSpeed = 2f, RemoteTopSeconds = 0.3f, RemoteLandSeconds = 0.06f;
         // A jump asked for a moment before landing still counts.
         private const float JumpBuffer = 0.12f;
         // In the air it keeps going where it was. From a standing jump it can only drift.
@@ -33,7 +39,8 @@ namespace FourPillars.Match
         private bool jumping, drifting;
         private Vector3 airDirection;
         private Vector3 leapVelocity;
-        private float leapEndsAt;
+        private float leapEndsAt, remoteAirUntil;
+        private readonly MotionTrack track = new MotionTrack(RemoteSnapDistance);
 
         public CombatUnit Unit { get; private set; }
 
@@ -46,11 +53,17 @@ namespace FourPillars.Match
             set => Unit.Forward = Quaternion.Euler(0f, value, 0f) * Vector3.forward;
         }
 
+        /// <summary>Another PC moves it: here it only goes to the place that arrives in its unit.</summary>
+        public bool IsRemote;
+        /// <summary>On a remote one, an ability or a new round put it somewhere else, or asked for a jump.</summary>
+        public event Action Relocated;
+        public event Action<Leap> Leapt;
+
         /// <summary>Speed over the ground right now, for animations.</summary>
         public Vector3 Velocity { get; private set; }
         public bool Grounded => body.isGrounded;
         /// <summary>In a jump or a leap, not just over a step.</summary>
-        public bool Airborne => jumping || Time.time < leapEndsAt;
+        public bool Airborne => IsRemote ? Time.time < remoteAirUntil : jumping || Time.time < leapEndsAt;
         /// <summary>How long the last jump or leap takes on flat ground.</summary>
         public float AirSeconds { get; private set; }
 
@@ -77,13 +90,22 @@ namespace FourPillars.Match
             MoveInput = Vector2.zero;
         }
 
-        /// <summary>Turns to a point and walks to it, for whatever the machine controls.</summary>
-        public void WalkTowards(Vector3 point)
+        /// <summary>Walks to a point, for whatever the machine controls. Meanwhile it turns to it, or to what it has to look at.</summary>
+        public void WalkTowards(Vector3 point, Vector3? look = null)
         {
             Vector3 direction = Vector3.ProjectOnPlane(point - Unit.Position, Vector3.up);
             bool walk = Unit.CanMove && direction.sqrMagnitude > 0.0001f;
-            MoveInput = walk ? Vector2.up : Vector2.zero;
-            if (walk) Unit.Forward = direction.normalized;
+            if (walk || look != null) TurnTowards(look ?? point);
+            Vector3 local = Quaternion.Inverse(Quaternion.LookRotation(Unit.Forward)) * direction.normalized;
+            MoveInput = walk ? new Vector2(local.x, local.z) : Vector2.zero;
+        }
+
+        /// <summary>Turns to a point little by little, for whatever the machine controls. Call it every frame.</summary>
+        public void TurnTowards(Vector3 point)
+        {
+            Vector3 direction = Vector3.ProjectOnPlane(point - Unit.Position, Vector3.up);
+            if (!Unit.CanAct || direction.sqrMagnitude < 0.0001f) return;
+            Yaw = Mathf.MoveTowardsAngle(Yaw, Quaternion.LookRotation(direction).eulerAngles.y, TurnSpeed * Time.deltaTime);
         }
 
         public void Jump() => jumpAskedAt = Time.time;
@@ -107,6 +129,11 @@ namespace FourPillars.Match
         private void Update()
         {
             if (Unit == null) return;
+            if (IsRemote)
+            {
+                Follow();
+                return;
+            }
             if (transform.position != Unit.Position) Teleport(Unit.Position);
 
             if (Unit.PendingLeap is Leap leap)
@@ -149,6 +176,39 @@ namespace FourPillars.Match
             Unit.IsMoving = ground != Vector3.zero || !body.isGrounded;
         }
 
+        private void Follow()
+        {
+            if (transform.position != Unit.Position)
+            {
+                transform.position = Unit.NetPosition = Unit.Position;
+                Unit.NetForward = Unit.Forward;
+                track.Clear();
+                Relocated?.Invoke();
+            }
+            if (Unit.PendingLeap is Leap leap)
+            {
+                Unit.PendingLeap = null;
+                Leapt?.Invoke(leap);
+            }
+
+            if (Unit.NetTime > track.LastTime) track.Add(Unit.NetTime, Time.time, Unit.NetPosition, Unit.NetForward);
+            Vector3 before = transform.position;
+            if (track.TryGet(Time.time, out Vector3 position, out Vector3 forward))
+            {
+                transform.position = position;
+                Unit.Forward = forward.normalized;
+            }
+            Unit.Position = transform.position;
+            transform.rotation = Quaternion.LookRotation(Unit.Forward);
+            Vector3 moved = Unit.Position - before;
+            bool walked = Time.deltaTime > 0f && moved.magnitude <= RemoteSnapDistance;
+            Velocity = walked ? Vector3.ProjectOnPlane(moved, Vector3.up) / Time.deltaTime : Vector3.zero;
+            float climb = walked ? moved.y / Time.deltaTime : 0f;
+            // At the top of a jump it hardly moves up or down. After falling, a short stop is already the ground.
+            if (climb > RemoteAirSpeed) remoteAirUntil = Time.time + RemoteTopSeconds;
+            else if (climb < -RemoteAirSpeed) remoteAirUntil = Time.time + RemoteLandSeconds;
+        }
+
         private Vector3 Walk()
         {
             Vector2 input = Vector2.ClampMagnitude(MoveInput, 1f);
@@ -164,9 +224,9 @@ namespace FourPillars.Match
             if (Time.time >= nextWander)
             {
                 nextWander = Time.time + WanderChange;
-                wanderYaw = Random.Range(0f, 360f);
+                wanderYaw = UnityEngine.Random.Range(0f, 360f);
             }
-            Yaw = wanderYaw;
+            Yaw = Mathf.MoveTowardsAngle(Yaw, wanderYaw, TurnSpeed * Time.deltaTime);
             return Unit.Forward * world.MoveSpeed(Unit);
         }
 

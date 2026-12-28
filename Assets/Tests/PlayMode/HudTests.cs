@@ -56,6 +56,23 @@ namespace FourPillars.Tests
         }
 
         [UnityTest]
+        public IEnumerator WithTheBackTurnedNothingComesOutAndItSaysWhy()
+        {
+            unit.Forward = Vector3.back;
+            unit.Target = rival;
+            player.UseSlot(SlotOf(HunterKit.PiercingArrow));
+            yield return new WaitForSeconds(0.2f);
+            Assert.That(Shows(HudText.Of(CastResult.NotInFront)), Is.True);
+            Assert.That(world.CooldownLeft(unit, HunterKit.PiercingArrow), Is.Zero);
+            Assert.That(rival.Health, Is.EqualTo(rival.MaxHealth));
+            Assert.That(Vector3.Angle(unit.Forward, Vector3.back), Is.LessThan(1f));
+
+            // Its attacks also say it, without pressing anything.
+            yield return new WaitForSeconds(2f);
+            Assert.That(Shows(HudText.Of(CastResult.NotInFront)), Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator SlotButtonUsesTheAbility()
         {
             Button[] buttons = hud.GetComponentsInChildren<Button>();

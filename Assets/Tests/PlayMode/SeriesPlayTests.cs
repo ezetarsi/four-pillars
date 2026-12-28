@@ -36,6 +36,27 @@ namespace FourPillars.Tests
             Assert.That(TestMatch.Match.Player.Fighter.Unit.Class.Id, Is.EqualTo(mine));
         }
 
+        [UnityTest]
+        public IEnumerator TheMachineTurnsLittleByLittle()
+        {
+            yield return TestMatch.LoadInCombat();
+            Fighter rival = TestMatch.Rival, player = TestMatch.Match.Player.Fighter;
+            player.Unit.Position = rival.Unit.Position + Vector3.back * 1.5f;
+            rival.Yaw = 0f;
+            yield return null;
+            rival.GetComponent<RivalBrain>().enabled = true;
+            float end = Time.time + 0.2f;
+            while (Time.time < end)
+            {
+                float before = rival.Yaw;
+                yield return null;
+                Assert.That(Mathf.Abs(Mathf.DeltaAngle(before, rival.Yaw)), Is.LessThan(400f * Time.deltaTime + 1f));
+            }
+            Assert.That(player.Unit.Health, Is.EqualTo(player.Unit.MaxHealth));
+            yield return new WaitForSeconds(1.3f);
+            Assert.That(player.Unit.Health, Is.LessThan(player.Unit.MaxHealth));
+        }
+
         [UnityTest, Timeout(120000)]
         public IEnumerator TwoMachinesPlayAWholeSeries()
         {

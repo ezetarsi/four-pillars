@@ -5,11 +5,13 @@ using UnityEngine.InputSystem;
 namespace FourPillars.Match
 {
     /// <summary>
-    /// Actions of the player with their default keys. Built in code so the list is readable;
-    /// the options screen changes keys with the binding overrides of the Input System.
+    /// Actions of the player. Built in code so the list is readable; the keys come from KeyBindings,
+    /// where the options screen changes them.
     /// </summary>
     public sealed class GameControls : IDisposable
     {
+        public const int SlotCount = 16;
+
         private readonly InputActionMap map = new InputActionMap("Combat");
 
         public InputAction Forward { get; }
@@ -33,37 +35,41 @@ namespace FourPillars.Match
 
         public GameControls()
         {
-            Forward = Key("Forward", "w");
-            Back = Key("Back", "s");
-            TurnLeft = Key("TurnLeft", "a");
-            TurnRight = Key("TurnRight", "d");
-            StrafeLeft = Key("StrafeLeft", "q");
-            StrafeRight = Key("StrafeRight", "e");
-            Jump = Key("Jump", "space");
-            AutoRun = Key("AutoRun", "numLock");
+            Forward = Chosen("Forward");
+            Back = Chosen("Back");
+            TurnLeft = Chosen("TurnLeft");
+            TurnRight = Chosen("TurnRight");
+            StrafeLeft = Chosen("StrafeLeft");
+            StrafeRight = Chosen("StrafeRight");
+            Jump = Chosen("Jump");
+            AutoRun = Chosen("AutoRun");
             AutoRun.AddBinding("<Mouse>/middleButton");
-            NextTarget = Key("NextTarget", "tab");
-            PreviousTarget = ShiftKey("PreviousTarget", "tab");
+            NextTarget = Chosen("NextTarget");
+            PreviousTarget = Chosen("PreviousTarget");
+            BreakFree = Chosen("BreakFree");
             Cancel = Key("Cancel", "escape");
-            BreakFree = Key("BreakFree", "g");
             Ready = Key("Ready", "enter");
             Talents = Key("Talents", "n");
 
-            var slots = new List<InputAction>();
-            foreach (string key in new[] { "1", "2", "3", "4", "5", "6", "r", "f", "c", "v" }) slots.Add(Key("Slot" + (slots.Count + 1), key));
-            foreach (string key in new[] { "1", "2", "3", "4", "5", "6" }) slots.Add(ShiftKey("Slot" + (slots.Count + 1), key));
+            var slots = new InputAction[SlotCount];
+            for (int i = 0; i < SlotCount; i++) slots[i] = Chosen("Slot" + (i + 1));
             Slots = slots;
             map.Enable();
         }
 
-        /// <summary>
-        /// The slot pressed this frame, or -1. Shift+1 also counts as 1, so the secondary bar goes first.
-        /// </summary>
+        public InputAction Find(string name) => map.FindAction(name);
+
+        /// <summary>The slot pressed this frame, or -1. Shift+1 also counts as 1, so those with Shift go first.</summary>
         public int PressedSlot()
         {
-            for (int i = Slots.Count - 1; i >= 0; i--)
-                if (Slots[i].WasPressedThisFrame()) return i;
-            return -1;
+            int pressed = -1;
+            for (int i = 0; i < Slots.Count; i++)
+            {
+                if (!Slots[i].WasPressedThisFrame()) continue;
+                if (Slots[i].bindings[0].isComposite) return i;
+                if (pressed < 0) pressed = i;
+            }
+            return pressed;
         }
 
         public void Dispose()
@@ -72,13 +78,17 @@ namespace FourPillars.Match
             map.Dispose();
         }
 
-        private InputAction Key(string name, string key) => map.AddAction(name, InputActionType.Button, "<Keyboard>/" + key);
+        private InputAction Chosen(string name) => Key(name, KeyBindings.Of(name));
 
-        private InputAction ShiftKey(string name, string key)
+        private InputAction Key(string name, string key)
         {
             InputAction action = map.AddAction(name, InputActionType.Button);
-            action.AddCompositeBinding("OneModifier").With("Modifier", "<Keyboard>/shift").With("Binding", "<Keyboard>/" + key);
+            if (key.StartsWith(KeyBindings.Shift, StringComparison.Ordinal))
+                action.AddCompositeBinding("OneModifier").With("Modifier", "<Keyboard>/shift").With("Binding", PathOf(key.Substring(KeyBindings.Shift.Length)));
+            else action.AddBinding(PathOf(key));
             return action;
         }
+
+        private static string PathOf(string key) => key.StartsWith("mouse/", StringComparison.Ordinal) ? "<Mouse>/" + key.Substring(6) : "<Keyboard>/" + key;
     }
 }
