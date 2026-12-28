@@ -201,6 +201,33 @@ namespace FourPillars.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheBowBendsAndItsStringKeepsItsLength()
+        {
+            yield return TestMatch.LoadInCombat();
+            TestMatch.Match.Player.enabled = false;
+            Fighter hunter = TestMatch.Match.Player.Fighter, rogue = TestMatch.Rival;
+            hunter.Unit.Position = new Vector3(-3f, 0.1f, -14f);
+            rogue.Unit.Position = new Vector3(3f, 0.1f, -5f);
+            hunter.Unit.Target = rogue.Unit;
+            var bowstring = hunter.GetComponentInChildren<Archer>().Bow.GetComponentInChildren<LineRenderer>();
+            float Length() => Vector3.Distance(bowstring.GetPosition(0), bowstring.GetPosition(1)) + Vector3.Distance(bowstring.GetPosition(1), bowstring.GetPosition(2));
+            yield return null;
+            float length = Length(), top = bowstring.GetPosition(0).y;
+            TestMatch.Match.World.Use(hunter.Unit, hunter.Unit.Ability(HunterKit.SteadyShot));
+            yield return new WaitForSeconds(1.2f);
+            Assert.That(Length(), Is.EqualTo(length).Within(0.02f));
+            Assert.That(bowstring.GetPosition(0).y, Is.LessThan(top - 0.05f));
+            // And it is straight again after the shot, before it pulls for the next one.
+            float straightest = 0f, start = Time.time;
+            while (Time.time - start < 0.8f)
+            {
+                yield return null;
+                straightest = Mathf.Max(straightest, bowstring.GetPosition(0).y);
+            }
+            Assert.That(straightest, Is.EqualTo(top).Within(0.02f));
+        }
+
+        [UnityTest]
         public IEnumerator TheHandsHoldTheirWeapons()
         {
             yield return TestMatch.LoadInCombat();
