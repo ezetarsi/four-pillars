@@ -16,6 +16,12 @@ namespace FourPillars.Match
         private const float Gravity = 20f;
         private const float WanderChange = 0.8f;
         private const float FallLimit = -10f;
+        // A jump asked for a moment before landing still counts.
+        private const float JumpBuffer = 0.12f;
+        // In the air it keeps going where it was. From a standing jump it can only drift.
+        private const float DriftFactor = 0.4f;
+        // Shorter leaps stay on the ground.
+        private const float ArcSeconds = 0.25f;
 
         private static readonly List<Fighter> All = new List<Fighter>();
 
@@ -23,7 +29,9 @@ namespace FourPillars.Match
         private CombatWorld world;
         private Vector3 spawnPoint;
         private float verticalSpeed, backFactor, jumpSpeed, nextWander, wanderYaw;
-        private bool jumpAsked;
+        private float jumpAskedAt = float.MinValue;
+        private bool jumping, drifting;
+        private Vector3 airDirection;
         private Vector3 leapVelocity;
         private float leapEndsAt;
 
@@ -41,6 +49,8 @@ namespace FourPillars.Match
         /// <summary>Speed over the ground right now, for animations.</summary>
         public Vector3 Velocity { get; private set; }
         public bool Grounded => body.isGrounded;
+        /// <summary>In a jump or a leap, not just over a step.</summary>
+        public bool Airborne => jumping || Time.time < leapEndsAt;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => All.Clear();
@@ -74,7 +84,7 @@ namespace FourPillars.Match
             if (walk) Unit.Forward = direction.normalized;
         }
 
-        public void Jump() => jumpAsked = true;
+        public void Jump() => jumpAskedAt = Time.time;
 
         private void Awake()
         {
@@ -102,23 +112,31 @@ namespace FourPillars.Match
                 Unit.PendingLeap = null;
                 leapVelocity = leap.Displacement / leap.Seconds;
                 leapEndsAt = Time.time + leap.Seconds;
+                if (leap.Seconds >= ArcSeconds) verticalSpeed = Gravity * leap.Seconds / 2f;
             }
 
             Vector3 ground = Vector3.zero;
             if (Time.time < leapEndsAt) ground = leapVelocity;
             else if (Unit.Has(ControlCategory.Disorient) && !Unit.Has(ControlCategory.Root) && !Unit.Has(ControlCategory.Stun)) ground = Wander();
-            else if (Unit.CanMove) ground = Walk();
+            else if (Unit.CanMove) ground = jumping ? Glide() : Walk();
 
-            bool canJump = jumpAsked && Unit.CanMove && body.isGrounded;
-            jumpAsked = false;
+            bool canJump = Time.time - jumpAskedAt <= JumpBuffer && Unit.CanMove && body.isGrounded && Time.time >= leapEndsAt;
             // A small push down keeps it touching the floor.
             if (body.isGrounded && verticalSpeed < 0f) verticalSpeed = -2f;
-            if (canJump) verticalSpeed = jumpSpeed;
+            if (canJump)
+            {
+                jumpAskedAt = float.MinValue;
+                verticalSpeed = jumpSpeed;
+                jumping = true;
+                drifting = ground == Vector3.zero;
+                airDirection = drifting ? Vector3.zero : ground / world.MoveSpeed(Unit);
+            }
 
             // Half of gravity before and half after, so the height does not depend on the frame rate.
             verticalSpeed -= Gravity * Time.deltaTime / 2f;
             body.Move((ground + Vector3.up * verticalSpeed) * Time.deltaTime);
             verticalSpeed -= Gravity * Time.deltaTime / 2f;
+            if (jumping && body.isGrounded && verticalSpeed < 0f) jumping = false;
 
             if (transform.position.y < FallLimit) Teleport(spawnPoint);
             transform.rotation = Quaternion.LookRotation(Unit.Forward);
@@ -134,6 +152,9 @@ namespace FourPillars.Match
             return Quaternion.LookRotation(Unit.Forward) * new Vector3(input.x, 0f, input.y) * speed;
         }
 
+        /// <summary>Turning in the air does not change where it goes.</summary>
+        private Vector3 Glide() => drifting ? Walk() * DriftFactor : airDirection * world.MoveSpeed(Unit);
+
         private Vector3 Wander()
         {
             if (Time.time >= nextWander)
@@ -148,6 +169,7 @@ namespace FourPillars.Match
         private void Teleport(Vector3 position)
         {
             leapEndsAt = 0f;
+            jumping = false;
             // A character controller ignores changes to its transform while enabled.
             body.enabled = false;
             transform.position = position;
