@@ -45,6 +45,14 @@ namespace FourPillars.Tests
         }
 
         [Test]
+        public void StaysAsItWasMadeWhereItAlreadyTouchesTheLegs()
+        {
+            var drape = new SkirtDrape(Chains(), Thigh(30f));
+            Run(drape, Thigh(30f), 1f);
+            for (int j = 0; j < Joints; j++) Assert.That(drape.Opening(0, j), Is.EqualTo(0f).Within(0.01f));
+        }
+
+        [Test]
         public void ARaisedLegLiftsTheClothInFrontOfItAndStaysBelow()
         {
             var drape = new SkirtDrape(Chains(), Thigh(0f));
