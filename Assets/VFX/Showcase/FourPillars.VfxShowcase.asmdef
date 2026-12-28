@@ -1,0 +1,8 @@
+{
+    "name": "FourPillars.VfxShowcase",
+    "rootNamespace": "FourPillars.Vfx",
+    "references": [
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": true
+}

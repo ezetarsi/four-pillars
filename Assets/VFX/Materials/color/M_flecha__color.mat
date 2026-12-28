@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_Name: M_flecha__color
+  m_Shader: {fileID: 4800000, guid: 2e96b4105407552797e2289a5b333229, type: 3}
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_CustomRenderQueue: -1
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: 22589237da0952829d64539d317d3306, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Noise:
+        m_Texture: {fileID: 2800000, guid: 5866393a2ffa5c5c8bdf8640220bd1a8, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Clock:
+        m_Texture: {fileID: 2800000, guid: 1f32a085c2fc5484b4a3f252f7d7f9eb, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _WarpMap:
+        m_Texture: {fileID: 2800000, guid: d37ac629d5775c6ca1b34d15969f5550, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Dst: 10
+    - _Raw: 1
+    - _Progress: 1
+    - _Feather: 0.065
+    m_Colors:
+    - _Color: {r: 1, g: 1, b: 1, a: 1}
