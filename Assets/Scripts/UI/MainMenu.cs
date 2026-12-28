@@ -8,16 +8,25 @@ using UnityEngine.UI;
 
 namespace FourPillars.UI
 {
-    /// <summary>First screen: choose a class for the practice, play online, read the keys or leave. Positions are for 1920x1080.</summary>
+    /// <summary>First screen: play online, practice with a class, change the options or leave. Positions are for 1920x1080.</summary>
     public sealed class MainMenu : MonoBehaviour
     {
-        private const string Keys =
-            "W y S: avanzar y retroceder      A y D: girar      Q y E: moverse de costado      Espacio: saltar\n" +
-            "Botón derecho del mouse: girar la cámara y el personaje      Rueda: acercar o alejar\n" +
-            "Tab o clic: elegir objetivo      1 a 6, R, F, C y V: habilidades      Shift + 1 a 6: segunda barra\n" +
-            "G: Romper Cadenas      N: talentos      Enter: listo      Escape: cancelar o abrir el menú";
+        /// <summary>The column of the menu, from the middle of the left side.</summary>
+        public static readonly Vector2 Side = new Vector2(0f, 0.5f);
 
+        private const float FadeSeconds = 0.7f;
+
+        [SerializeField] private Sprite background;
+        [SerializeField] private Sprite logo;
+        [SerializeField] private Sprite hunter;
+        [SerializeField] private Sprite rogue;
+
+        private MenuBackdrop backdrop;
+        private GameObject home, practice;
         private OnlinePanel online;
+        private OptionsPanel options;
+        private Image curtain;
+        private float openedAt;
 
         private void Awake()
         {
@@ -31,21 +40,75 @@ namespace FourPillars.UI
             scaler.matchWidthOrHeight = 1f;
 
             Transform root = canvas.transform;
-            HudStyle.Fill(HudStyle.Stretch(root, "Back"), HudStyle.Panel);
-            var middle = new Vector2(0.5f, 0.5f);
-            var size = new Vector2(420f, 64f);
-            HudStyle.Label(HudStyle.Box(root, "Title", middle, new Vector2(0f, 300f), new Vector2(1200f, 110f)), 84).text = "Four Pillars";
-            HudStyle.Label(HudStyle.Box(root, "Subtitle", middle, new Vector2(0f, 220f), new Vector2(1200f, 40f)), 24, color: HudStyle.Muted).text = "1v1";
-            HudStyle.Button(root, "Practicar con Cazador", middle, new Vector2(0f, 110f), size, () => PracticeSetup.Play(HunterKit.ClassId, RogueKit.ClassId));
-            HudStyle.Button(root, "Practicar con Pícaro", middle, new Vector2(0f, 30f), size, () => PracticeSetup.Play(RogueKit.ClassId, HunterKit.ClassId));
-            HudStyle.Button(root, "Jugar online", middle, new Vector2(0f, -50f), size, () => online.Open());
-            HudStyle.Button(root, "Salir", middle, new Vector2(0f, -130f), size, Application.Quit);
-            Text keys = HudStyle.Label(HudStyle.Box(root, "Keys", middle, new Vector2(0f, -290f), new Vector2(1500f, 160f)), 22, color: HudStyle.Muted);
-            keys.text = Keys;
-            keys.lineSpacing = 1.4f;
-            online = new OnlinePanel(root);
+            backdrop = MenuBackdrop.Create(root, background, hunter, rogue);
+            Image shade = HudStyle.Fill(HudStyle.Box(root, "Shade", Side, new Vector2(520f, 0f), new Vector2(1040f, 1200f)), new Color(0.06f, 0.07f, 0.17f, 0.93f));
+            shade.sprite = UiTheme.Current.Shade;
+            HudStyle.Picture(root, "Logo", new Vector2(0f, 1f), new Vector2(450f, -140f), new Vector2(720f, 100f), logo);
+
+            RectTransform first = MenuPage.Create(root, "Home");
+            home = first.gameObject;
+            HudStyle.Button(first, "Jugar online", Side, new Vector2(340f, 130f), new Vector2(480f, 92f), () => OpenOnline()).Look = ButtonLook.Selected;
+            HudStyle.Button(first, "Practicar", Side, new Vector2(340f, 20f), new Vector2(480f, 92f), () => Show(practice));
+            HudStyle.Button(first, "Opciones", Side, new Vector2(340f, -90f), new Vector2(480f, 92f), OpenOptions).Look = ButtonLook.Quiet;
+            HudStyle.Button(first, "Salir", Side, new Vector2(340f, -200f), new Vector2(480f, 92f), Application.Quit).Look = ButtonLook.Quiet;
+
+            RectTransform second = MenuPage.Create(root, "Practice");
+            practice = second.gameObject;
+            HudStyle.Title(HudStyle.Box(second, "Choose", Side, new Vector2(380f, 220f), new Vector2(560f, 50f)), 40).text = "Elegí tu personaje";
+            Card(second, HunterKit.ClassId, RogueKit.ClassId, "Cazador", "Arco, trampas y un sabueso\nque pelea con vos", 100f);
+            Card(second, RogueKit.ClassId, HunterKit.ClassId, "Pícaro", "Dagas, sigilo y golpes\npor la espalda", -80f);
+            HudStyle.Button(second, "Volver", Side, new Vector2(380f, -230f), new Vector2(280f, 70f), Home).Look = ButtonLook.Quiet;
+
+            online = new OnlinePanel(root, backdrop.Focus, Home);
+            options = OptionsPanel.Create(root, Home);
+
+            curtain = HudStyle.Fill(HudStyle.Stretch(root, "Curtain"), Color.black);
+            openedAt = Time.unscaledTime;
+            Home();
             string notice = NetMatch.TakeNotice();
-            if (notice != null) online.Open(notice);
+            if (notice != null) OpenOnline(notice);
+        }
+
+        private void Update()
+        {
+            float left = 1f - (Time.unscaledTime - openedAt) / FadeSeconds;
+            curtain.enabled = left > 0f;
+            curtain.color = new Color(0f, 0f, 0f, left);
+        }
+
+        private void Card(Transform parent, string classId, string rivalId, string name, string about, float y)
+        {
+            UiButton card = HudStyle.Button(parent, "Practicar con " + name, Side, new Vector2(380f, y), new Vector2(580f, 160f), () => PracticeSetup.Play(classId, rivalId));
+            card.Look = ButtonLook.Quiet;
+            card.Pointed += inside => backdrop.Focus(inside ? classId : null);
+            Transform root = card.transform;
+            HudStyle.Picture(root, "Emblem", Side, new Vector2(118f, 0f), Vector2.one * 122f, UiTheme.Current.EmblemOf(classId));
+            Text title = root.Find("Label").GetComponent<Text>();
+            title.text = name;
+            title.alignment = TextAnchor.MiddleLeft;
+            title.rectTransform.offsetMin = new Vector2(200f, 54f);
+            HudStyle.Label(HudStyle.Box(root, "About", Side, new Vector2(370f, -24f), new Vector2(340f, 60f)), 21, TextAnchor.MiddleLeft, HudStyle.Muted).text = about;
+        }
+
+        private void Show(GameObject page)
+        {
+            home.SetActive(page == home);
+            practice.SetActive(page == practice);
+            if (page != null) backdrop.Focus(null);
+        }
+
+        private void Home() => Show(home);
+
+        private void OpenOnline(string message = null)
+        {
+            Show(null);
+            online.Open(message);
+        }
+
+        private void OpenOptions()
+        {
+            Show(null);
+            options.Open();
         }
     }
 }

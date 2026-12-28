@@ -17,6 +17,7 @@ namespace FourPillars.Tests
             SceneManager.LoadScene(SceneNames.MainMenu);
             yield return null;
             yield return null;
+            Press("Practicar");
             Press("Practicar con Pícaro");
             yield return TestMatch.WaitForPlayers();
             Assert.That(TestMatch.Match.Player.Fighter.Unit.Class.Id, Is.EqualTo(RogueKit.ClassId));
@@ -28,9 +29,25 @@ namespace FourPillars.Tests
             yield return null;
             Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(SceneNames.MainMenu));
             // The next tests expect the usual classes.
+            Press("Practicar");
             Press("Practicar con Cazador");
             yield return TestMatch.WaitForPlayers();
             Assert.That(TestMatch.Match.Player.Fighter.Unit.Class.Id, Is.EqualTo(HunterKit.ClassId));
+        }
+
+        [UnityTest]
+        public IEnumerator EveryScreenGoesBackToTheFirstOne()
+        {
+            SceneManager.LoadScene(SceneNames.MainMenu);
+            yield return null;
+            yield return null;
+            foreach (string screen in new[] { "Practicar", "Jugar online", "Opciones" })
+            {
+                Press(screen);
+                Assert.That(GameObject.Find("Home"), Is.Null, screen);
+                Press("Volver");
+                Assert.That(GameObject.Find("Home"), Is.Not.Null, screen);
+            }
         }
 
         private static void Press(string button) => GameObject.Find(button).GetComponent<Button>().onClick.Invoke();

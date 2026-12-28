@@ -2,6 +2,7 @@ using System.Linq;
 using FourPillars.Combat;
 using FourPillars.Core;
 using FourPillars.Match;
+using UnityEngine.InputSystem;
 
 namespace FourPillars.UI
 {
@@ -58,6 +59,9 @@ namespace FourPillars.UI
         /// <summary>Stands for the icon until the real ones are in the project.</summary>
         public static string Initials(string name) =>
             string.Concat(name.Split(' ', ':').Where(word => word.Length > 2).Take(2).Select(word => char.ToUpper(word.Trim('¡')[0])));
+
+        /// <summary>Name of the key of an action in the keyboard of this PC.</summary>
+        public static string KeyOf(InputAction action) => action.GetBindingDisplayString(0, InputBinding.DisplayStringOptions.DontIncludeInteractions).Replace("Space", "Espacio");
 
         public static string Seconds(float seconds) =>
             float.IsInfinity(seconds) ? "" : seconds < 3f ? seconds.ToString("0.0") : UnityEngine.Mathf.CeilToInt(seconds).ToString();
