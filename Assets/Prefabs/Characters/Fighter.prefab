@@ -286,7 +286,7 @@ MonoBehaviour:
   - classId: cazador
     prefab: {fileID: 7722718404781091490, guid: 160239c415da3444f8616e5bf39cc9aa, type: 3}
   - classId: picaro
-    prefab: {fileID: 3857487988996223185, guid: 9b6352aeca6ff764785235b1194a5e4d, type: 3}
+    prefab: {fileID: 4119514901369094233, guid: 48d4a1bf20fbc354c83955830bcaa37f, type: 3}
 --- !u!1 &8779962037206394519
 GameObject:
   m_ObjectHideFlags: 0
