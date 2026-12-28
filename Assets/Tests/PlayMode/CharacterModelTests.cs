@@ -35,6 +35,37 @@ namespace FourPillars.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheLegsStayTogetherInTheAir()
+        {
+            yield return TestMatch.LoadInCombat();
+            TestMatch.Match.Player.enabled = false;
+            foreach (Fighter fighter in new[] { TestMatch.Match.Player.Fighter, TestMatch.Rival })
+            {
+                var animator = fighter.GetComponentInChildren<Animator>();
+                // Without a camera on it, the bones do not move.
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                Vector3 Leg(HumanBodyBones thigh, HumanBodyBones foot) => animator.GetBoneTransform(foot).position - animator.GetBoneTransform(thigh).position;
+                foreach (Vector2 way in new[] { Vector2.zero, Vector2.up, Vector2.right, Vector2.down })
+                {
+                    fighter.MoveInput = way;
+                    yield return new WaitForSeconds(0.4f);
+                    fighter.Jump();
+                    yield return new WaitForSeconds(0.2f);
+                    float widest = 0f;
+                    for (float end = Time.time + 0.25f; Time.time < end;)
+                    {
+                        yield return null;
+                        Assert.That(fighter.Airborne, Is.True);
+                        widest = Mathf.Max(widest, Vector3.Angle(Leg(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftFoot), Leg(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightFoot)));
+                    }
+                    Assert.That(widest, Is.LessThan(40f), $"{animator.name} {way}");
+                    yield return new WaitForSeconds(0.5f);
+                }
+                fighter.MoveInput = Vector2.zero;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator JumpsLandsAndStepsToTurn()
         {
             yield return TestMatch.LoadInCombat();
