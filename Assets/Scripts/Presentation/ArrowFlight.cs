@@ -16,15 +16,18 @@ namespace FourPillars.Presentation
 
         private TrailRenderer trail;
         private CombatUnit target;
-        private Vector3 goal;
-        private float endsAt;
+        private Vector3 start, goal, line;
+        private float endsAt, slope;
         private bool arrived;
 
         /// <param name="from">Of its nock.</param>
-        public void Fly(Vector3 from, CombatUnit unit, Color color, float width)
+        /// <param name="rise">Degrees over the target it leaves with. It comes down in a curve.</param>
+        public void Fly(Vector3 from, CombatUnit unit, Color color, float width, float rise = 0f)
         {
             target = unit;
             goal = Chest(unit);
+            start = line = from;
+            slope = Mathf.Tan(rise * Mathf.Deg2Rad);
             endsAt = Time.time + MaxSeconds;
             transform.SetPositionAndRotation(from, Quaternion.LookRotation(goal - from));
             trail = GetComponent<TrailRenderer>();
@@ -44,11 +47,14 @@ namespace FourPillars.Presentation
             Vector3 now = Chest(target);
             if (!target.IsDead && Vector3.Distance(now, goal) < Speed * Time.deltaTime) goal = now;
 
-            Vector3 left = goal - transform.position;
+            Vector3 left = goal - line;
             float step = Speed * Time.deltaTime;
             if (left.magnitude > step && Time.time < endsAt)
             {
-                transform.SetPositionAndRotation(transform.position + left.normalized * step, Quaternion.LookRotation(left));
+                line += left.normalized * step;
+                float whole = Vector3.Distance(start, goal), done = Mathf.Clamp01(1f - Vector3.Distance(line, goal) / whole);
+                Vector3 next = line + Vector3.up * (slope * whole * done * (1f - done));
+                transform.SetPositionAndRotation(next, Quaternion.LookRotation(next - transform.position));
                 return;
             }
             arrived = true;

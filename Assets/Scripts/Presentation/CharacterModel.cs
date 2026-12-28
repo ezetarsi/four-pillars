@@ -22,42 +22,82 @@ namespace FourPillars.Presentation
             public GameObject prefab;
         }
 
-        /// <summary>A piece of a clip. The clips have long pauses before and after what matters.</summary>
+        /// <summary>What a fighter shows with an ability.</summary>
         private readonly struct Move
         {
             public readonly int State;
             public readonly float From, Seconds, Speed;
+            /// <summary>When the blades leave a trail. Nothing if both are 0.</summary>
+            public readonly float TrailFrom, TrailTo;
+            /// <summary>For this long it needs the legs too, even on the run or in the air.</summary>
+            public readonly float LegsSeconds;
 
-            public Move(string state, float from, float to, float speed)
+            public Move(string state, float seconds, float trailFrom = 0f, float trailTo = 0f, float legs = 0f, float from = 0f, float speed = 1f)
             {
                 State = Animator.StringToHash(state);
                 From = from;
                 Speed = speed;
-                Seconds = (to - from) / speed;
+                Seconds = seconds / speed;
+                TrailFrom = trailFrom;
+                TrailTo = trailTo;
+                LegsSeconds = legs;
             }
         }
 
-        private static Move Strike(string state, float seconds) => new Move(state, 0f, seconds, 1f);
+        // Seconds of each clip, which were made for the game.
+        private static readonly Move CutRight = new Move("CutRight", 0.44f, 0.08f, 0.25f), CutLeft = new Move("CutLeft", 0.44f, 0.08f, 0.25f);
+        private static readonly Move Hit = new Move("Hit", 0.7f, from: 0.1f, speed: 1.6f);
 
-        // Seconds of each clip. The strikes were made for the game, so they go whole and at their own speed.
-        private static readonly Move CutRight = Strike("CutRight", 0.46f), CutLeft = Strike("CutLeft", 0.46f), Thrust = Strike("Thrust", 0.52f);
-        private static readonly Move Heavy = Strike("Heavy", 0.68f), Punch = Strike("Punch", 0.5f), Kick = Strike("Kick", 0.55f);
-        private static readonly Move Throw = Strike("Throw", 0.56f), Command = Strike("Command", 0.7f), Place = Strike("Place", 0.62f);
-        private static readonly Move Spin = new Move("Combo", 1.1f, 2.2f, 1.6f);
-        private static readonly Move Block = new Move("Block", 0.9f, 1.8f, 1.2f);
-        private static readonly Move Hit = new Move("Hit", 0.1f, 0.8f, 1.6f);
-
-        // After the moves: static fields get their value in order.
-        // An ability that is not here and has no cast shows the thrust, or nothing if it is not on an enemy.
+        // Every ability has its own, except the shots of the bow: those are different ways of shooting.
         private static readonly Dictionary<string, Move> Moves = new Dictionary<string, Move>
         {
-            [RogueKit.FinalBlow] = Heavy, [RogueKit.DeathBloom] = Heavy, [RogueKit.LaceratingCut] = CutLeft,
-            [RogueKit.BlindKnuckle] = Punch, [RogueKit.Sleeper] = Punch, [RogueKit.DryKick] = Kick, [RogueKit.Riposte] = Block,
-            [RogueKit.PoisonedDart] = Throw, [RogueKit.SilentNoose] = Throw, [RogueKit.BlindingPowder] = Throw,
-            [HunterKit.HuntingNet] = Throw, [HunterKit.Harpoon] = Throw,
-            [HunterKit.AttackOrder] = Command, [HunterKit.Pounce] = Command, [HunterKit.Stampede] = Command,
-            [HunterKit.FrostTrap] = Place, [HunterKit.SpikeTrap] = Place, [HunterKit.HuntingGround] = Place
+            [RogueKit.Stab] = new Move("Stab", 0.5f, 0.08f, 0.24f),
+            [RogueKit.FinalBlow] = new Move("FinalBlow", 0.74f, 0.17f, 0.36f),
+            [RogueKit.LaceratingCut] = new Move("Lacerate", 0.62f, 0.1f, 0.32f),
+            [RogueKit.BlindKnuckle] = new Move("Knuckle", 0.5f),
+            [RogueKit.DryKick] = new Move("Kick", 0.58f, legs: 0.42f),
+            [RogueKit.BehindTheCurtain] = new Move("Curtain", 0.52f, 0.13f, 0.28f),
+            [RogueKit.Stealth] = new Move("Stealth", 0.68f),
+            [RogueKit.ActOfAbsence] = new Move("Absence", 0.68f),
+            [RogueKit.MistCloak] = new Move("Cloak", 0.74f),
+            [RogueKit.Sprint] = new Move("Dash", 0.56f),
+            [RogueKit.PoisonedDart] = new Move("Dart", 0.42f),
+            [RogueKit.SilentNoose] = new Move("Noose", 0.72f),
+            [RogueKit.DeathBloom] = new Move("Bloom", 0.8f, 0.1f, 0.42f),
+            [RogueKit.Riposte] = new Move("Riposte", 0.86f),
+            [RogueKit.SteelFlurry] = new Move("Flurry", 0.6f, 0.16f, 0.32f),
+            [RogueKit.BladeWaltz] = new Move("Waltz", 0.5f, 0.02f, 0.46f, legs: 0.5f),
+            [RogueKit.BlindingPowder] = new Move("Powder", 0.58f),
+            [RogueKit.Sleeper] = new Move("Sleeper", 0.78f),
+            [RogueKit.MidnightVeil] = new Move("Veil", 0.84f, 0.16f, 0.6f),
+            [HunterKit.AttackOrder] = new Move("Command", 0.66f),
+            [HunterKit.Pounce] = new Move("Pounce", 0.68f),
+            [HunterKit.Protector] = new Move("Protect", 0.74f),
+            [HunterKit.Stampede] = new Move("Howl", 1.02f),
+            [HunterKit.HuntingNet] = new Move("Net", 0.58f),
+            [HunterKit.Harpoon] = new Move("Harpoon", 0.85f),
+            [HunterKit.FrostTrap] = new Move("FrostTrap", 0.7f),
+            [HunterKit.SpikeTrap] = new Move("SpikeTrap", 0.64f),
+            [HunterKit.HuntingGround] = new Move("Territory", 0.82f),
+            [HunterKit.Retreat] = new Move("Backflip", 0.8f, legs: 0.62f),
+            [HunterKit.SurvivalInstinct] = new Move("Instinct", 0.88f),
+            [HunterKit.HawkEye] = new Move("HawkEye", 0.76f)
         };
+
+        // Seconds of the legs of each shot. The rest of the body is moved by the archer.
+        private static readonly Dictionary<string, Move> Stances = new Dictionary<string, Move>
+        {
+            [HunterKit.SteadyShot] = new Move("ShotSteady", 2.1f),
+            [HunterKit.PrecisionShot] = new Move("ShotPrecision", 3.2f),
+            [HunterKit.PiercingArrow] = new Move("ShotPiercing", 0.85f),
+            [HunterKit.PoisonArrow] = new Move("ShotPoison", 0.85f),
+            [HunterKit.ThroatShot] = new Move("ShotThroat", 0.6f),
+            [HunterKit.WhistlingArrow] = new Move("ShotWhistling", 0.95f),
+            [HunterKit.ImpossibleShot] = new Move("ShotImpossible", 0.9f)
+        };
+
+        /// <summary>The animator state of an ability. For a shot, the one of its legs.</summary>
+        public static int? StateOf(string abilityId) => Moves.TryGetValue(abilityId, out Move move) || Stances.TryGetValue(abilityId, out move) ? move.State : (int?)null;
 
         private static readonly int Speed = Animator.StringToHash("Speed"), Pace = Animator.StringToHash("Pace"), ActionSpeed = Animator.StringToHash("ActionSpeed"), Alert = Animator.StringToHash("Alert");
         private static readonly int Locomotion = Animator.StringToHash("Move"), Dead = Animator.StringToHash("Dead");
@@ -65,7 +105,7 @@ namespace FourPillars.Presentation
         private static readonly int TurnLeft = Animator.StringToHash("TurnLeft"), TurnRight = Animator.StringToHash("TurnRight");
         private static readonly int Empty = Animator.StringToHash("Empty");
         private const int WholeBody = 0, UpperBody = 1;
-        private const float Blend = 0.1f, StrikeBlend = 0.05f, SpeedSmoothing = 0.06f, BackwardsAngle = 100f;
+        private const float Blend = 0.1f, StrikeBlend = 0.05f, StanceBlend = 0.08f, AfterShot = 0.45f, SpeedSmoothing = 0.06f, BackwardsAngle = 100f;
         // How fast the body catches up with where it looks, and the legs with where it goes.
         private const float FacingSharpness = 25f, LegsSharpness = 14f;
         // Meters per second of the clips at the ends of the blend tree.
@@ -77,12 +117,10 @@ namespace FourPillars.Presentation
         // Seconds into the run where its legs are like at the end of the running jump.
         private const float LandingStride = 0.1f;
         private const float WalkingSpeed = 0.3f;
+        // Online the shot can arrive a little after the end of the cast.
+        private const float ShotGrace = 0.15f;
         // After the last blow it stays in guard this long before it stands at ease.
         private const float AlertSeconds = 6f, AlertSmoothing = 0.12f;
-        // Of a strike, when the blades leave a trail.
-        private const float TrailFrom = 0.06f, TrailTo = 0.27f;
-        // A kick cannot be shown without the legs. On the run it ends when the foot comes back.
-        private const float KickSeconds = 0.33f;
 
         private static readonly Color PlainTrail = new Color(1f, 0.93f, 0.75f, 0.8f), PoisonTrail = new Color(0.45f, 1f, 0.3f, 0.9f);
         private static readonly Color PowerTrail = new Color(1f, 0.6f, 0.2f, 0.95f), SilenceTrail = new Color(0.7f, 0.55f, 1f, 0.9f);
@@ -94,9 +132,12 @@ namespace FourPillars.Presentation
         private Animator animator;
         private Transform model;
         private Transform[] torso;
-        private float busyUntil, facing, lastYaw, legs, turnRate, landEndsAt, actedAt, lastSwingAt = float.MinValue, alertUntil = float.MinValue;
-        private int body = Locomotion, strike;
-        private bool dead, acting, striking, leftNext;
+        private float busyUntil, stanceUntil, facing, lastYaw, legs, turnRate, landEndsAt, actedAt, lastSwingAt = float.MinValue, alertUntil = float.MinValue;
+        private float shotAt = float.MinValue;
+        private int body = Locomotion;
+        private Move current, stance;
+        private Cast lastCast;
+        private bool dead, acting, leftNext;
         private Archer archer;
         private TrailRenderer[] blades;
 
@@ -132,7 +173,7 @@ namespace FourPillars.Presentation
             if (unit.IsDead != dead)
             {
                 dead = unit.IsDead;
-                acting = striking = false;
+                acting = false;
                 if (archer != null) archer.Lower();
                 Body(dead ? Dead : Locomotion, Blend);
                 animator.CrossFadeInFixedTime(Empty, Blend, UpperBody);
@@ -146,15 +187,19 @@ namespace FourPillars.Presentation
                 animator.CrossFadeInFixedTime(Empty, Blend * 2f, UpperBody);
             }
             float since = Time.time - actedAt;
-            foreach (TrailRenderer blade in blades) blade.emitting = acting && striking && since > TrailFrom && since < TrailTo;
+            foreach (TrailRenderer blade in blades) blade.emitting = acting && since > current.TrailFrom && since < current.TrailTo;
 
             Cast cast = unit.Cast;
             if (cast != null) alertUntil = Time.time + AlertSeconds;
             animator.SetFloat(Alert, Time.time < alertUntil ? 1f : 0f, AlertSmoothing, Time.deltaTime);
             bool shoots = archer != null && cast != null && cast.Ability.WeaponAttack;
-            if (shoots) archer.Draw(cast.Use.Target, cast.Ability.Channeled ? 1f : (float)((world.Now - cast.StartedAt) / Math.Max(0.01, cast.EndsAt - cast.StartedAt)));
+            if (shoots && cast != lastCast && !cast.Ability.Channeled) Stand(cast.Ability.Id, cast.Ability.Data.Values.Get(BalanceKeys.CastTime) / Mathf.Max(0.1f, (float)(cast.EndsAt - cast.StartedAt)));
+            // It moved or was interrupted: the legs do not wait for a shot that is not coming.
+            if (cast == null && lastCast != null && Time.time - shotAt > ShotGrace) stanceUntil = Mathf.Min(stanceUntil, Time.time + ShotGrace);
+            lastCast = cast;
+            if (shoots) archer.Draw(cast.Use.Target, cast.Ability.Channeled ? 1f : (float)((world.Now - cast.StartedAt) / Math.Max(0.01, cast.EndsAt - cast.StartedAt)), Shot(cast.Ability.Id));
             else if (archer != null) archer.StopDrawing();
-            if (cast != null && !shoots && !acting) Play(Spin);
+            if (cast != null && !shoots && !acting && Moves.TryGetValue(cast.Ability.Id, out Move move)) Play(move);
         }
 
         /// <summary>The legs go where the movement does. The chest and the head keep looking where the fighter does.</summary>
@@ -191,9 +236,10 @@ namespace FourPillars.Presentation
         private void ChooseBody(float speed, ref float pace)
         {
             bool jumps = body == Jump || body == JumpRun, walks = Mathf.Abs(speed) > WalkingSpeed;
-            if (acting && body == Kick.State && Time.time - actedAt < KickSeconds) return;
+            if (acting && body == current.State && Time.time - actedAt < current.LegsSeconds) return;
             // A strike on the spot uses the legs too, until it ends or the fighter goes somewhere.
-            if (acting && body == strike && !walks && !fighter.Airborne) return;
+            if (acting && body == current.State && !walks && !fighter.Airborne) return;
+            if (body == stance.State && Time.time < stanceUntil && !walks && !fighter.Airborne) return;
             if (fighter.Airborne)
             {
                 if (!jumps) Body(speed > WalkingSpeed ? JumpRun : Jump, 0.06f);
@@ -270,7 +316,7 @@ namespace FourPillars.Presentation
             if (archer != null)
             {
                 // An ability in progress is more important than the arrow of the automatic attack.
-                if (!acting && fighter.Unit.Cast == null) archer.Shoot(target, PlainTrail, 0.7f);
+                if (!acting && fighter.Unit.Cast == null) archer.Shoot(target, PlainTrail, 0.7f, Archer.Plain);
             }
             else if (!acting) Cut();
         }
@@ -278,7 +324,7 @@ namespace FourPillars.Presentation
         /// <summary>One hand and then the other.</summary>
         private void Cut()
         {
-            Play(leftNext ? CutLeft : CutRight, isStrike: true);
+            Play(leftNext ? CutLeft : CutRight);
             leftNext = !leftNext;
         }
 
@@ -287,10 +333,26 @@ namespace FourPillars.Presentation
             if (archer != null && ability.WeaponAttack)
             {
                 (Color color, float width) = Trail(ability.Id);
-                archer.Shoot(target, color, width);
+                bool drew = body == Stances[ability.Id].State && Time.time < stanceUntil && !ability.Channeled && ability.Data.Values.Has(BalanceKeys.CastTime);
+                archer.Shoot(target, color, width, Shot(ability.Id));
+                shotAt = Time.time;
+                // After a cast the legs are already in their place, and they rest after the shot.
+                if (ability.Channeled || !drew) Stand(ability.Id);
+                else stanceUntil = Time.time + AfterShot;
             }
-            else if (Moves.TryGetValue(ability.Id, out Move move)) Play(move, isStrike: archer == null && !move.Equals(Block) && !move.Equals(Throw));
-            else if (archer == null && !ability.Channeled && ability.Target == TargetKind.Enemy) Play(Thrust, isStrike: true);
+            else if (Moves.TryGetValue(ability.Id, out Move move)) Play(move);
+        }
+
+        /// <summary>Takes the stance of a shot, unless it is going somewhere.</summary>
+        /// <param name="speed">Faster if the cast is faster than its base time, which is the one of the clip.</param>
+        private void Stand(string id, float speed = 1f)
+        {
+            if (!Stances.TryGetValue(id, out Move move) || acting || fighter.Airborne || fighter.Velocity.sqrMagnitude >= WalkingSpeed * WalkingSpeed) return;
+            stance = move;
+            stanceUntil = Time.time + move.Seconds / speed;
+            body = move.State;
+            animator.SetFloat(ActionSpeed, speed);
+            animator.CrossFadeInFixedTime(move.State, StanceBlend, WholeBody, 0f);
         }
 
         private static (Color, float) Trail(string id) => id switch
@@ -304,20 +366,32 @@ namespace FourPillars.Presentation
             _ => (PlainTrail, 1f)
         };
 
-        private void Play(Move move, bool isStrike = false)
+        /// <summary>Every shot has its own way of holding the bow.</summary>
+        private static Archer.Style Shot(string id) => id switch
+        {
+            HunterKit.SteadyShot => new Archer.Style(0.2f, 4f, kick: 1f),
+            HunterKit.PrecisionShot => new Archer.Style(0.3f, 0f, kick: 1.8f, lean: 6f),
+            HunterKit.PiercingArrow => new Archer.Style(0.26f, 18f, kick: 2f, lean: -7f),
+            HunterKit.PoisonArrow => new Archer.Style(0.22f, 78f, kick: 0.8f, lean: 10f),
+            HunterKit.ThroatShot => new Archer.Style(0.1f, 42f, kick: 0.7f, lean: 8f),
+            HunterKit.WhistlingArrow => new Archer.Style(0.26f, 0f, rise: 34f, lean: 0f),
+            HunterKit.ImpossibleShot => new Archer.Style(0.12f, 30f, kick: 0.9f, lean: 5f),
+            _ => Archer.Plain
+        };
+
+        private void Play(Move move)
         {
             if (!animator.HasState(UpperBody, move.State)) return;
             if (archer != null) archer.Lower();
             acting = true;
-            striking = isStrike;
-            strike = move.State;
+            current = move;
             actedAt = Time.time;
             busyUntil = Time.time + move.Seconds;
             animator.SetFloat(ActionSpeed, move.Speed);
             animator.CrossFadeInFixedTime(move.State, StrikeBlend, UpperBody, move.From);
 
             bool stands = fighter.Velocity.sqrMagnitude < WalkingSpeed * WalkingSpeed && !fighter.Airborne;
-            if (!animator.HasState(WholeBody, move.State) || (!stands && move.State != Kick.State)) return;
+            if (!animator.HasState(WholeBody, move.State) || (!stands && move.LegsSeconds <= 0f)) return;
             body = move.State;
             animator.CrossFadeInFixedTime(move.State, StrikeBlend, WholeBody, move.From);
         }
