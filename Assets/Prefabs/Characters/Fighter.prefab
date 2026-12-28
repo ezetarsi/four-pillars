@@ -74,6 +74,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: FourPillars.Match::FourPillars.Match.Fighter
   MoveInput: {x: 0, y: 0}
+  IsRemote: 0
 --- !u!114 &8961387813669389807
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -284,7 +285,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: FourPillars.Presentation::FourPillars.Presentation.CharacterModel
   models:
   - classId: cazador
-    prefab: {fileID: 7722718404781091490, guid: 160239c415da3444f8616e5bf39cc9aa, type: 3}
+    prefab: {fileID: 2549236877477545737, guid: 732047389c16cc34fa9427b0451f9956, type: 3}
   - classId: picaro
     prefab: {fileID: 4119514901369094233, guid: 48d4a1bf20fbc354c83955830bcaa37f, type: 3}
 --- !u!1 &8779962037206394519
