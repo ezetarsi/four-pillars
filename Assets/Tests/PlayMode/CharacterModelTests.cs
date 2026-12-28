@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using FourPillars.Combat;
 using FourPillars.Core;
 using FourPillars.Match;
@@ -25,7 +27,7 @@ namespace FourPillars.Tests
             yield return null;
             TestMatch.Match.World.Use(rogue.Unit, rogue.Unit.Ability(RogueKit.Stab));
             yield return new WaitForSeconds(0.2f);
-            Assert.That(animator.GetCurrentAnimatorStateInfo(1).IsName("Thrust"), Is.True);
+            Assert.That(animator.GetCurrentAnimatorStateInfo(1).IsName("Stab"), Is.True);
 
             TestMatch.Match.World.DealDamage(hunter.Unit, rogue.Unit, 999999f, School.Physical, HunterKit.PiercingArrow);
             yield return new WaitForSeconds(0.3f);
@@ -111,7 +113,7 @@ namespace FourPillars.Tests
             yield return TestMatch.LoadInCombat();
             Fighter hunter = TestMatch.Match.Player.Fighter, rogue = TestMatch.Rival;
             var animator = rogue.GetComponentInChildren<Animator>();
-            foreach ((string ability, string state) in new[] { (RogueKit.DryKick, "Kick"), (RogueKit.Stab, "Thrust"), (RogueKit.BlindKnuckle, "Punch"), (RogueKit.FinalBlow, "Heavy") })
+            foreach ((string ability, string state) in new[] { (RogueKit.DryKick, "Kick"), (RogueKit.Stab, "Stab"), (RogueKit.BlindKnuckle, "Knuckle"), (RogueKit.FinalBlow, "FinalBlow") })
             {
                 hunter.Unit.Position = rogue.Unit.Position + Vector3.back * 2f;
                 rogue.Unit.Target = hunter.Unit;
@@ -121,6 +123,53 @@ namespace FourPillars.Tests
                 Assert.That(animator.GetCurrentAnimatorStateInfo(1).IsName(state), Is.True, ability);
                 yield return new WaitForSeconds(1.5f);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator EveryAbilityHasItsOwnAnimation()
+        {
+            yield return TestMatch.LoadInCombat();
+            string[] shots =
+            {
+                HunterKit.SteadyShot, HunterKit.PiercingArrow, HunterKit.PoisonArrow, HunterKit.ThroatShot,
+                HunterKit.PrecisionShot, HunterKit.WhistlingArrow, HunterKit.ImpossibleShot
+            };
+            foreach (Fighter fighter in new[] { TestMatch.Match.Player.Fighter, TestMatch.Rival })
+            {
+                var animator = fighter.GetComponentInChildren<Animator>();
+                var seen = new HashSet<int>();
+                foreach (AbilityData ability in GameBalance.Current.Abilities.Where(a => a.ClassId == fighter.Unit.Class.Id))
+                {
+                    int? state = CharacterModel.StateOf(ability.Id);
+                    Assert.That(state, Is.Not.Null, ability.Id);
+                    Assert.That(seen.Add(state.Value), Is.True, ability.Id);
+                    Assert.That(animator.HasState(0, state.Value) && (shots.Contains(ability.Id) || animator.HasState(1, state.Value)), Is.True, ability.Id);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheStringArmStaysOutOfTheBody()
+        {
+            yield return TestMatch.LoadInCombat();
+            TestMatch.Match.Player.enabled = false;
+            Fighter hunter = TestMatch.Match.Player.Fighter, rogue = TestMatch.Rival;
+            hunter.Unit.Position = new Vector3(-3f, 0.1f, -14f);
+            rogue.Unit.Position = new Vector3(3f, 0.1f, -5f);
+            hunter.Unit.Target = rogue.Unit;
+            yield return null;
+            TestMatch.Match.World.Use(hunter.Unit, hunter.Unit.Ability(HunterKit.SteadyShot));
+            yield return new WaitForSeconds(1.2f);
+
+            var animator = hunter.GetComponentInChildren<Animator>();
+            Vector3 At(HumanBodyBones bone) => animator.GetBoneTransform(bone).position;
+            Vector3 aim = hunter.GetComponentInChildren<Archer>().Bow.forward, right = Vector3.Cross(Vector3.up, aim).normalized;
+            Vector3 hand = At(HumanBodyBones.RightHand), elbow = At(HumanBodyBones.RightLowerArm), head = At(HumanBodyBones.Head);
+            // Next to the jaw, on the right side, and with the elbow behind the hand.
+            Assert.That(Vector3.Dot(hand - head, right), Is.GreaterThan(0.08f));
+            Assert.That(Vector3.Dot(elbow - head, right), Is.GreaterThan(0.08f));
+            Assert.That(Vector3.Dot(hand - elbow, aim), Is.GreaterThan(0.1f));
+            Assert.That(Vector3.Distance(hand, At(HumanBodyBones.LeftLowerArm)), Is.GreaterThan(0.3f));
         }
 
         [UnityTest]
