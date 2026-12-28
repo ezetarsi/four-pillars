@@ -153,7 +153,9 @@ namespace FourPillars.Net
         private static string Explain(Exception problem)
         {
             if (problem is OnlineException) return problem.Message;
-            if (problem is SessionException session && (session.Error == SessionError.SessionNotFound || session.Error == SessionError.InvalidSessionIdentifier || session.Error == SessionError.InvalidParameter))
+            // With a letter that no code uses, Unity answers "Unknown" and only the message says it.
+            if (problem is SessionException session && (session.Error == SessionError.SessionNotFound || session.Error == SessionError.InvalidSessionIdentifier || session.Error == SessionError.InvalidParameter
+                || session.Message.Contains("session code")))
                 return "No hay ninguna partida con ese código.";
             return "No se pudo conectar. Revisá la conexión a internet y probá otra vez.";
         }
