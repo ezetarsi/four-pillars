@@ -36,7 +36,7 @@ namespace FourPillars.EditorTools
 
         private static readonly Dictionary<string, Handle> Handles = new Dictionary<string, Handle>
         {
-            ["Bow"] = new Handle(new Vector3(0f, 0f, 0.04f), 0.042f, 0f),
+            ["Bow"] = new Handle(new Vector3(0f, 0f, 0.04f), 0.02f, 0f),
             ["Dagger"] = new Handle(new Vector3(0f, -0.005f, 0f), 0.02f, 14f)
         };
 
