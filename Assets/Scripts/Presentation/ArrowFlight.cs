@@ -38,6 +38,9 @@ namespace FourPillars.Presentation
             trail.Clear();
         }
 
+        /// <summary>How long it takes to get there.</summary>
+        public static float Seconds(float distance) => Mathf.Min(distance / Speed, MaxSeconds);
+
         public static Vector3 Chest(CombatUnit unit) => unit.Position + Vector3.up * ChestHeight;
 
         private void Update()

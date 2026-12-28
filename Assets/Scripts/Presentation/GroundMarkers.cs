@@ -6,11 +6,11 @@ using UnityEngine;
 
 namespace FourPillars.Presentation
 {
-    /// <summary>Discs for the traps on the floor and for the ability being aimed. Seba's effects replace them.</summary>
+    /// <summary>A disc for the ability being aimed. Once it is on the ground, AbilityEffects shows it.</summary>
     public sealed class GroundMarkers : MonoBehaviour
     {
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-        private static readonly Color Own = new Color32(0x1F, 0x8A, 0x8C, 0xFF), Enemy = new Color32(0xFF, 0x7A, 0x5C, 0xFF), Blocked = new Color32(0x3A, 0x40, 0x58, 0xFF);
+        private static readonly Color Own = new Color32(0x1F, 0x8A, 0x8C, 0xFF), Blocked = new Color32(0x3A, 0x40, 0x58, 0xFF);
 
         [SerializeField] private PracticeSetup match;
         [SerializeField] private Renderer discPrefab;
@@ -25,9 +25,6 @@ namespace FourPillars.Presentation
             if (match.Player == null) return;
             int used = 0;
             CombatUnit me = match.Player.Fighter.Unit;
-            foreach (Zone zone in match.World.Zones)
-                Show(used++, zone.Position, zone.Radius, zone.Owner.Team == me.Team ? Own : Enemy);
-
             AbilityDefinition aiming = match.Player.Aiming;
             if (aiming != null)
             {

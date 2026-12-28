@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 5992162857061830936}
   - component: {fileID: 8771294211645171374}
   - component: {fileID: 8961387813669389807}
+  - component: {fileID: 8655504994421435267}
   m_Layer: 0
   m_Name: Fighter
   m_TagString: Untagged
@@ -85,6 +86,53 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5cb2415c4fe99a44e8d3798aa9fbc85c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: FourPillars.Presentation::FourPillars.Presentation.StealthView
+--- !u!114 &8655504994421435267
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 973771812554571509}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c5d4fed305c13f439df903edd1ebc49, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: FourPillars.Presentation::FourPillars.Presentation.AbilityEffects
+  effects:
+  - {fileID: 1278606984995556903, guid: b173951de90ff4d4d88ef54f0cd6a345, type: 3}
+  - {fileID: 5913026643407279527, guid: af46f526fa1453645b55a2ea15099aa8, type: 3}
+  - {fileID: 8352362516273672626, guid: 3b50fd0a94adce1498ab34766fd47239, type: 3}
+  - {fileID: 8251647925568273873, guid: f6ced9f4f7b36ae4fa1cdb75cc2accc8, type: 3}
+  - {fileID: 67425973594753743, guid: bd39dacc3e80c324e910f75ce34a0fac, type: 3}
+  - {fileID: 7388540417991311417, guid: 1fb9f678ce2fcea4ba23883a52a53ee1, type: 3}
+  - {fileID: 6311006720844584696, guid: 922da8a2b2a79c540acfe725b214e12e, type: 3}
+  - {fileID: 3265602009163612266, guid: 168cb8e0b0bdf8a4488ebca224325bdc, type: 3}
+  - {fileID: 4323258189240378940, guid: cb987ee7345b24a44846fe940b6b5612, type: 3}
+  - {fileID: 53388146418278465, guid: c2177c065ac8c1041a2cb4966e750ed2, type: 3}
+  - {fileID: 1963384951224367726, guid: bb1596df8a8a1ad478c35e2dd48090cf, type: 3}
+  - {fileID: 1799888642198263737, guid: 6f206df68d52bb14b879bb529540f067, type: 3}
+  - {fileID: 7780875940667575248, guid: e67be884c92723c47aa40f0548b5296f, type: 3}
+  - {fileID: 4803076165522186955, guid: 91cebfb2258d28d42b56f8a5209f91f5, type: 3}
+  - {fileID: 5353285831846476336, guid: 7551e9366c6b81f428d8ea6a48ede3b2, type: 3}
+  - {fileID: 1490590134337430511, guid: 208e94560c177774baff2f10125616c4, type: 3}
+  - {fileID: 4094636980493290504, guid: 60e1c27ea937ccd4c9b33919536bc47d, type: 3}
+  - {fileID: 7273781162010858894, guid: 36aea6f3fbf1a5f47ae66cb8d2707da8, type: 3}
+  - {fileID: 851000401982676290, guid: 5f86b3f0b9b5a11478c15f01547d202c, type: 3}
+  - {fileID: 1444635804407729305, guid: 8c55119510bec844d8796199a13fc50f, type: 3}
+  - {fileID: 8527423215081123485, guid: 3585f66ef0bd1314ca32c33e71059466, type: 3}
+  - {fileID: 5112488806556017955, guid: e302c2e45c374cd4291ac48c5629864b, type: 3}
+  - {fileID: 1485448901528219103, guid: ba1c2ed5aa1df0b45bfcca3093464465, type: 3}
+  - {fileID: 2183628518410400661, guid: 9f1fd646feac550489f1fb3803a72682, type: 3}
+  - {fileID: 6399975294871608059, guid: ac8151022c6308446afe48ce94f264b0, type: 3}
+  - {fileID: 1481640428780694958, guid: f040c14e5bf828b4cbd34cb7fedf8346, type: 3}
+  - {fileID: 6161192004442938639, guid: 87f3f5dc7e40ec24490df796c29024be, type: 3}
+  - {fileID: 1167482436561542654, guid: 237ebb95d290f4d46aed328396ddc4d7, type: 3}
+  - {fileID: 5916470611858572348, guid: 1ecb69a26bc8eca4697e1be70573de47, type: 3}
+  - {fileID: 1105876544589685954, guid: 61cc932a7a02d044db697187dfe8f1e8, type: 3}
+  - {fileID: 2902925535433865994, guid: a047b4b2fa1e1db4fb1c5fbef00028b6, type: 3}
+  - {fileID: 8562565056399189906, guid: cd77871728160ec4a930f1fa73fecfd6, type: 3}
+  allyRamp: {fileID: 2800000, guid: 140b62619cdf53a6b8f02a658545e038, type: 3}
+  enemyRamp: {fileID: 2800000, guid: beb7de5871bd55dbb390379c82e91ac8, type: 3}
 --- !u!1 &4276207715077615670
 GameObject:
   m_ObjectHideFlags: 0
