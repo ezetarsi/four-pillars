@@ -15,11 +15,11 @@ namespace FourPillars.EditorTools
         private const string Folder = "Assets/Art/Characters/";
         private const int BonesPerFinger = 3;
         // How much a finger has to stand out, against the length of the hand. Claws and tufts of fur stand out less.
-        private const float MinLength = 0.2f;
+        private const float MinLength = 0.13f;
         // Where the joints are, from the skin between the fingers (0) to the tip (1). The knuckle is before that skin.
         private static readonly float[] Joints = { -0.12f, 0.36f, 0.68f };
 
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         private void OnPostprocessModel(GameObject root)
         {
@@ -61,7 +61,7 @@ namespace FourPillars.EditorTools
             // A model that already comes with fingers does not need these.
             if (handIndex < 0 || bones.Any(b => b.IsChildOf(bones[handIndex]) && b != bones[handIndex])) return;
             Mesh mesh = skin.sharedMesh;
-            Hand hand = Read(mesh, handIndex);
+            Hand hand = Read(mesh, handIndex, side == "Left");
             if (hand == null)
             {
                 Debug.LogWarning($"No fingers found in the {side.ToLowerInvariant()} hand of {skin.transform.root.name}.");
@@ -134,7 +134,7 @@ namespace FourPillars.EditorTools
 
         /// <summary>Finds the fingers. Null when the hand has none that can be told apart.</summary>
         /// <param name="fingerBones">The bones already given to its fingers, if any.</param>
-        public static Hand Read(Mesh mesh, int handIndex, params int[] fingerBones)
+        public static Hand Read(Mesh mesh, int handIndex, bool isLeft, params int[] fingerBones)
         {
             BoneWeight[] weights = mesh.boneWeights;
             Matrix4x4 toHand = mesh.bindposes[handIndex];
@@ -179,8 +179,10 @@ namespace FourPillars.EditorTools
                 float size = far[tip] - web;
                 Vector3 Center(float part)
                 {
-                    float goal = web + size * part, band = size * 0.09f;
-                    Vector3[] ring = own.Where(i => Mathf.Abs(far[i] - goal) < band).Select(i => at[i]).ToArray();
+                    // Where the edges cross that height. A finger has few points, and the closest ones may be all on one side.
+                    float goal = web + size * part;
+                    Vector3[] ring = own.Where(i => far[i] >= goal).SelectMany(i => near[i].Where(n => far[n] < goal)
+                        .Select(n => Vector3.Lerp(at[n], at[i], Mathf.InverseLerp(far[n], far[i], goal)))).ToArray();
                     if (ring.Length == 0) return at[tip];
                     return (ring.Aggregate(Vector3.Min) + ring.Aggregate(Vector3.Max)) / 2f;
                 }
@@ -207,11 +209,8 @@ namespace FourPillars.EditorTools
             hand.Forward = others.Aggregate(Vector3.zero, (sum, f) => sum + (f.Joints[1] - f.Joints[0]).normalized).normalized;
             Vector3 knuckles = others.Length > 1 ? others[0].Joints[0] - others[others.Length - 1].Joints[0] : thumb.Joints[0] - others[0].Joints[0];
             hand.Thumbward = Vector3.ProjectOnPlane(knuckles, hand.Forward).normalized;
-            hand.Palm = Vector3.Cross(hand.Forward, hand.Thumbward);
-            // A relaxed hand is already a bit closed, and that tells which side is the palm.
-            float closed = others.Sum(f => Vector3.Dot(f.Tip - f.Joints[1], hand.Palm) - Vector3.Dot(f.Joints[1] - f.Joints[0], hand.Palm))
-                + Vector3.Dot(thumb.Tip - others[0].Joints[0], hand.Palm);
-            if (closed < 0f) hand.Palm = -hand.Palm;
+            // With the fingers to the front, the thumb is on one side or the other of the palm depending on which hand it is.
+            hand.Palm = isLeft ? Vector3.Cross(hand.Thumbward, hand.Forward) : Vector3.Cross(hand.Forward, hand.Thumbward);
             return hand;
         }
 

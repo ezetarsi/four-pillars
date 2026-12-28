@@ -14,7 +14,10 @@ namespace FourPillars.EditorTools
     public static class WeaponFitter
     {
         private const string Characters = "Assets/Prefabs/Characters/";
-        private const float CloseStep = 0.025f;
+        private const float CurlStep = 7.5f, LiftStep = 0.001f;
+        // Against how far a finger is from the handle: being inside of it, bending one joint much more than the other,
+        // and bending less or more than the other fingers.
+        private const float InsideCost = 3f, Evenness = 1.5f, Alikeness = 1f;
         private static readonly float[] MaxCurl = { 95f, 105f, 75f }, Hook = { 20f, 80f, 50f }, Relaxed = { 18f, 22f, 15f };
         private const float ThumbLimit = 50f;
         private const int Places = 15;
@@ -37,7 +40,7 @@ namespace FourPillars.EditorTools
         private static readonly Dictionary<string, Handle> Handles = new Dictionary<string, Handle>
         {
             ["Bow"] = new Handle(new Vector3(0f, 0f, 0.04f), 0.02f, 0f),
-            ["Dagger"] = new Handle(new Vector3(0f, -0.005f, 0f), 0.02f, 14f)
+            ["Dagger"] = new Handle(new Vector3(0f, -0.005f, 0f), 0.014f, 14f)
         };
 
         [MenuItem("Four Pillars/Fit Weapons")]
@@ -69,7 +72,7 @@ namespace FourPillars.EditorTools
                 int index = Array.FindIndex(skin.bones, b => b.name == side + "Hand");
                 Transform bone = skin.bones[index];
                 int[] fingerBones = Enumerable.Range(0, skin.bones.Length).Where(i => i != index && skin.bones[i].IsChildOf(bone)).ToArray();
-                FingerRig.Hand hand = fingerBones.Length == 0 ? null : FingerRig.Read(skin.sharedMesh, index, fingerBones);
+                FingerRig.Hand hand = fingerBones.Length == 0 ? null : FingerRig.Read(skin.sharedMesh, index, side == "Left", fingerBones);
                 if (hand == null)
                 {
                     Debug.LogWarning($"{root.name} has no fingers in the {side.ToLowerInvariant()} hand.");
@@ -77,7 +80,8 @@ namespace FourPillars.EditorTools
                 }
                 Transform weapon = bone.Cast<Transform>().FirstOrDefault(t => Handles.ContainsKey(t.name));
                 var pose = new HandPose(hand, skin, side);
-                if (weapon != null) Hold(pose, weapon, Handles[weapon.name]);
+                // The second dagger points down from the fist: that way it stays clear of the face and the chest.
+                if (weapon != null) Hold(pose, weapon, Handles[weapon.name], weapon.name == "Dagger" && side == "Left");
                 else if (side == "Right" && root.TryGetComponent(out Archer archer)) PullString(pose, archer);
                 else pose.Curl(Relaxed);
             }
@@ -103,11 +107,12 @@ namespace FourPillars.EditorTools
             skin.bones = source.bones.Select(b => own[b.name]).ToArray();
         }
 
-        private static void Hold(HandPose pose, Transform weapon, Handle handle)
+        private static void Hold(HandPose pose, Transform weapon, Handle handle, bool pointsDown)
         {
-            Vector3 center = pose.Grab(handle.Radius);
             FingerRig.Hand hand = pose.Hand;
-            weapon.localRotation = Quaternion.AngleAxis(handle.LeanDegrees, Vector3.Cross(hand.Thumbward, hand.Forward)) * Quaternion.LookRotation(hand.Forward, hand.Thumbward);
+            Quaternion lean = Quaternion.AngleAxis(handle.LeanDegrees, Vector3.Cross(hand.Thumbward, hand.Forward));
+            Vector3 center = pose.Grab(handle.Radius, lean * hand.Thumbward);
+            weapon.localRotation = lean * Quaternion.LookRotation(hand.Forward, pointsDown ? -hand.Thumbward : hand.Thumbward);
             weapon.localPosition = center - weapon.localRotation * handle.Center;
         }
 
@@ -141,6 +146,8 @@ namespace FourPillars.EditorTools
             private readonly Dictionary<Transform, Vector3[]> skinOf = new Dictionary<Transform, Vector3[]>();
             private readonly Vector3 knuckles;
             private readonly float thickness;
+            // The handle, from the little finger to the thumb.
+            private Vector3 along;
 
             public HandPose(FingerRig.Hand hand, SkinnedMeshRenderer skin, string side)
             {
@@ -168,15 +175,21 @@ namespace FourPillars.EditorTools
 
             /// <summary>Tries the handle from the middle of the palm to the fingers. Deep in the palm is firmer, if the fingers still reach it.</summary>
             /// <returns>The center of the handle.</returns>
-            public Vector3 Grab(float radius)
+            public Vector3 Grab(float radius, Vector3 direction)
             {
+                along = direction;
                 Vector3 best = Vector3.zero;
                 float least = float.MaxValue;
                 for (int i = 0; i <= Places; i++)
                 {
                     Vector3 center = HandleCenter(radius, Mathf.Lerp(1f, -0.5f, (float)i / Places) * (thickness + radius));
+                    // The open fingers are not flat either: the handle rests on them too, but the farther from the palm, the looser.
+                    Curl(new float[MaxCurl.Length]);
+                    float lift = 0f;
+                    while (lift < thickness * 2f && Hand.Long.Any(f => Enumerable.Range(0, f.Joints.Length).Any(j => Touches(f, j, center + Hand.Palm * lift, radius)))) lift += LiftStep;
+                    center += Hand.Palm * lift;
                     CloseAround(center, radius);
-                    float gap = Hand.Long.Average(f => Mathf.Min(thickness, Gap(f, 1, center, radius)) + Mathf.Min(thickness, Gap(f, 2, center, radius))) / thickness;
+                    float gap = (lift + Hand.Long.Average(f => Mathf.Min(thickness * 2f, Misfit(f, 1, center, radius) + Misfit(f, 2, center, radius)))) / thickness;
                     if (gap + i * PlaceCost >= least) continue;
                     least = gap + i * PlaceCost;
                     best = center;
@@ -200,29 +213,16 @@ namespace FourPillars.EditorTools
 
             public void Curl(float[] degrees)
             {
-                foreach (FingerRig.Finger finger in Hand.Long)
-                    for (int j = 0; j < degrees.Length; j++) bones[finger][j].localRotation = Quaternion.AngleAxis(degrees[j], Axis(finger));
+                foreach (FingerRig.Finger finger in Hand.Long) Bend(finger, degrees);
                 foreach (Transform bone in bones[Hand.Thumb]) bone.localRotation = Quaternion.identity;
             }
 
             private void CloseAround(Vector3 center, float radius)
             {
-                // The joints close together. Each one stops when it, or what comes after it, reaches the handle.
-                Curl(new float[MaxCurl.Length]);
-                foreach (FingerRig.Finger finger in Hand.Long)
-                {
-                    var stopped = new bool[finger.Joints.Length];
-                    for (float part = 0f; part <= 1f; part += CloseStep)
-                        for (int j = 0; j < stopped.Length; j++)
-                        {
-                            if (stopped[j]) continue;
-                            Transform bone = bones[finger][j];
-                            Quaternion before = bone.localRotation;
-                            bone.localRotation = Quaternion.AngleAxis(MaxCurl[j] * part, Axis(finger));
-                            stopped[j] = Enumerable.Range(j, stopped.Length - j).Any(k => Touches(finger, k, center, radius));
-                            if (stopped[j]) bone.localRotation = before;
-                        }
-                }
+                // First each one on its own, and then all alike: a fist has no finger that sticks out.
+                float[][] alone = Hand.Long.Select(f => Wrap(f, center, radius, null)).ToArray();
+                float[] usual = Enumerable.Range(0, MaxCurl.Length).Select(j => alone.Select(bend => bend[j]).OrderBy(d => d).ElementAt(alone.Length / 2)).ToArray();
+                foreach (FingerRig.Finger finger in Hand.Long) Wrap(finger, center, radius, usual);
 
                 // The thumb goes over the handle, next to the first finger.
                 FingerRig.Finger thumb = Hand.Thumb, first = Hand.Long.First();
@@ -240,6 +240,60 @@ namespace FourPillars.EditorTools
                     }
             }
 
+            /// <summary>The bend that leaves the whole finger closest to the handle, without going into it nor into the palm.</summary>
+            private float[] Wrap(FingerRig.Finger finger, Vector3 center, float radius, float[] usual)
+            {
+                float[] best = null;
+                float least = float.MaxValue;
+                void Try(float first, float second, float third)
+                {
+                    float[] bend = { Mathf.Clamp(first, 0f, MaxCurl[0]), Mathf.Clamp(second, 0f, MaxCurl[1]), Mathf.Clamp(third, 0f, MaxCurl[2]) };
+                    Bend(finger, bend);
+                    float cost = Mathf.Abs(bend[0] / MaxCurl[0] - bend[1] / MaxCurl[1]) * thickness * Evenness;
+                    for (int j = 0; j < bend.Length; j++)
+                    {
+                        cost += Misfit(finger, j, center, radius);
+                        if (usual != null) cost += Mathf.Abs(bend[j] - usual[j]) / MaxCurl[j] * thickness * Alikeness;
+                    }
+                    if (cost >= least) return;
+                    least = cost;
+                    best = bend;
+                }
+
+                for (float first = 0f; first <= MaxCurl[0]; first += CurlStep)
+                    for (float second = 0f; second <= MaxCurl[1]; second += CurlStep)
+                        for (float share = 0.4f; share < 1f; share += 0.2f) Try(first, second, second * share);
+                for (float step = CurlStep / 2f; step > 1f; step /= 2f)
+                {
+                    float[] from = best;
+                    for (int a = -1; a <= 1; a++)
+                        for (int b = -1; b <= 1; b++)
+                            for (int c = -1; c <= 1; c++) Try(from[0] + a * step, from[1] + b * step, from[2] + c * step);
+                }
+                Bend(finger, best);
+                return best;
+            }
+
+            private void Bend(FingerRig.Finger finger, float[] degrees)
+            {
+                for (int j = 0; j < degrees.Length; j++) bones[finger][j].localRotation = Quaternion.AngleAxis(degrees[j], Axis(finger));
+            }
+
+            /// <summary>Meters between a part of a finger and the handle. Being inside of it, or of the palm, is worse.</summary>
+            private float Misfit(FingerRig.Finger finger, int joint, Vector3 center, float radius)
+            {
+                Matrix4x4 now = ToHand(finger, joint);
+                float palm = Vector3.Dot(center, Hand.Palm) - radius, gap = float.MaxValue, inPalm = 0f;
+                foreach (Vector3 rest in skinOf[bones[finger][joint]])
+                {
+                    Vector3 p = now.MultiplyPoint3x4(rest - finger.Joints[joint]) - center;
+                    gap = Mathf.Min(gap, Vector3.ProjectOnPlane(p, along).magnitude - radius);
+                    if (joint > 0 && Vector3.Dot(p, Hand.Forward) < 0f) inPalm = Mathf.Max(inPalm, palm - Vector3.Dot(p + center, Hand.Palm));
+                }
+                if (gap == float.MaxValue) gap = 0f;
+                return (gap < 0f ? -gap * InsideCost : gap) + inPalm * InsideCost;
+            }
+
             /// <summary>Between the two last joints of the first fingers, on the side of the wrist.</summary>
             public Vector3 HookPoint() => Average(Hand.Long.Take(2).Select(f =>
                 (ToHand(f, 1).MultiplyPoint3x4(Vector3.zero) + ToHand(f, 2).MultiplyPoint3x4(Vector3.zero)) / 2f - Hand.Forward * f.Radius));
@@ -251,13 +305,6 @@ namespace FourPillars.EditorTools
                 return all;
             }
 
-            private float Gap(FingerRig.Finger finger, int joint, Vector3 center, float radius)
-            {
-                Matrix4x4 now = ToHand(finger, joint);
-                return skinOf[bones[finger][joint]].Select(p => Vector3.ProjectOnPlane(now.MultiplyPoint3x4(p - finger.Joints[joint]) - center, Hand.Thumbward).magnitude - radius)
-                    .DefaultIfEmpty(0f).Min();
-            }
-
             private bool Touches(FingerRig.Finger finger, int joint, Vector3 center, float radius)
             {
                 Matrix4x4 now = ToHand(finger, joint);
@@ -265,7 +312,7 @@ namespace FourPillars.EditorTools
                 foreach (Vector3 rest in skinOf[bones[finger][joint]])
                 {
                     Vector3 p = now.MultiplyPoint3x4(rest - finger.Joints[joint]) - center;
-                    if (Vector3.ProjectOnPlane(p, Hand.Thumbward).magnitude < radius) return true;
+                    if (Vector3.ProjectOnPlane(p, along).magnitude < radius) return true;
                     // Neither into the palm.
                     if (joint > 0 && Vector3.Dot(p, Hand.Forward) < 0f && Vector3.Dot(p + center, Hand.Palm) < palm) return true;
                 }

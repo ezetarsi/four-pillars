@@ -49,7 +49,7 @@ namespace FourPillars.Presentation
         // At full draw the forearm goes on in the line of the arrow, with the elbow a little higher.
         private const float ElbowRise = 4f;
         // The string hand leans to the body, more with the arm stretched, and its wrist follows the forearm more than the arrow.
-        private const float FirstLean = 42f, HandLean = 18f, WristFollow = 0.7f, ForearmTwist = 0.6f;
+        private const float FirstLean = 55f, HandLean = 31f, WristFollow = 0.7f, ForearmTwist = 0.6f;
         // The handle is round: the bow stays straight while the fist turns around it, so the wrist does not break.
         private const float FistFollow = 0.75f, MaxFistTurn = 35f;
         private static readonly Vector3 HandleCenter = new Vector3(0f, 0f, 0.04f);
