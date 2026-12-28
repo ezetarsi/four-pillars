@@ -37,7 +37,7 @@ namespace FourPillars.Match
         private bool jumping, drifting;
         private Vector3 airDirection;
         private Vector3 leapVelocity;
-        private float leapEndsAt, remoteAirUntil;
+        private float leapEndsAt, remoteAirUntil, remoteClimb;
         private readonly MotionTrack track = new MotionTrack(RemoteSnapDistance);
 
         public CombatUnit Unit { get; private set; }
@@ -62,6 +62,8 @@ namespace FourPillars.Match
         public bool Grounded => body.isGrounded;
         /// <summary>In a jump or a leap, not just over a step.</summary>
         public bool Airborne => IsRemote ? Time.time < remoteAirUntil : jumping || Time.time < leapEndsAt;
+        /// <summary>How long the last jump or leap takes on flat ground.</summary>
+        public float AirSeconds { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => All.Clear();
@@ -128,6 +130,7 @@ namespace FourPillars.Match
                 Unit.PendingLeap = null;
                 leapVelocity = leap.Displacement / leap.Seconds;
                 leapEndsAt = Time.time + leap.Seconds;
+                AirSeconds = leap.Seconds;
                 if (leap.Seconds >= ArcSeconds) verticalSpeed = Gravity * leap.Seconds / 2f;
             }
 
@@ -144,6 +147,7 @@ namespace FourPillars.Match
                 jumpAskedAt = float.MinValue;
                 verticalSpeed = jumpSpeed;
                 jumping = true;
+                AirSeconds = 2f * jumpSpeed / Gravity;
                 drifting = ground == Vector3.zero;
                 airDirection = drifting ? Vector3.zero : ground / world.MoveSpeed(Unit);
             }
@@ -188,7 +192,11 @@ namespace FourPillars.Match
             Vector3 moved = Unit.Position - before;
             bool walked = Time.deltaTime > 0f && moved.magnitude <= RemoteSnapDistance;
             Velocity = walked ? Vector3.ProjectOnPlane(moved, Vector3.up) / Time.deltaTime : Vector3.zero;
-            if (walked && Mathf.Abs(moved.y) / Time.deltaTime > RemoteAirSpeed) remoteAirUntil = Time.time + RemoteAirSeconds;
+            float climb = walked ? moved.y / Time.deltaTime : 0f;
+            // At the top of a jump it hardly moves up or down, so only a stop after falling is the ground.
+            if (Mathf.Abs(climb) > RemoteAirSpeed) remoteAirUntil = Time.time + RemoteAirSeconds;
+            else if (remoteClimb < -RemoteAirSpeed) remoteAirUntil = 0f;
+            remoteClimb = climb;
         }
 
         private Vector3 Walk()
