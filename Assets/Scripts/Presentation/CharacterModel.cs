@@ -59,7 +59,7 @@ namespace FourPillars.Presentation
             [HunterKit.FrostTrap] = Place, [HunterKit.SpikeTrap] = Place, [HunterKit.HuntingGround] = Place
         };
 
-        private static readonly int Speed = Animator.StringToHash("Speed"), Pace = Animator.StringToHash("Pace"), ActionSpeed = Animator.StringToHash("ActionSpeed");
+        private static readonly int Speed = Animator.StringToHash("Speed"), Pace = Animator.StringToHash("Pace"), ActionSpeed = Animator.StringToHash("ActionSpeed"), Alert = Animator.StringToHash("Alert");
         private static readonly int Locomotion = Animator.StringToHash("Move"), Dead = Animator.StringToHash("Dead");
         private static readonly int Jump = Animator.StringToHash("Jump"), JumpRun = Animator.StringToHash("JumpRun"), Land = Animator.StringToHash("Land");
         private static readonly int TurnLeft = Animator.StringToHash("TurnLeft"), TurnRight = Animator.StringToHash("TurnRight");
@@ -77,6 +77,8 @@ namespace FourPillars.Presentation
         // Seconds into the run where its legs are like at the end of the running jump.
         private const float LandingStride = 0.1f;
         private const float WalkingSpeed = 0.3f;
+        // After the last blow it stays in guard this long before it stands at ease.
+        private const float AlertSeconds = 6f, AlertSmoothing = 0.12f;
         // Of a strike, when the blades leave a trail.
         private const float TrailFrom = 0.06f, TrailTo = 0.27f;
         // A kick cannot be shown without the legs. On the run it ends when the foot comes back.
@@ -92,7 +94,7 @@ namespace FourPillars.Presentation
         private Animator animator;
         private Transform model;
         private Transform[] torso;
-        private float busyUntil, facing, lastYaw, legs, turnRate, landEndsAt, actedAt, lastSwingAt = float.MinValue;
+        private float busyUntil, facing, lastYaw, legs, turnRate, landEndsAt, actedAt, lastSwingAt = float.MinValue, alertUntil = float.MinValue;
         private int body = Locomotion, strike;
         private bool dead, acting, striking, leftNext;
         private Archer archer;
@@ -147,6 +149,8 @@ namespace FourPillars.Presentation
             foreach (TrailRenderer blade in blades) blade.emitting = acting && striking && since > TrailFrom && since < TrailTo;
 
             Cast cast = unit.Cast;
+            if (cast != null) alertUntil = Time.time + AlertSeconds;
+            animator.SetFloat(Alert, Time.time < alertUntil ? 1f : 0f, AlertSmoothing, Time.deltaTime);
             bool shoots = archer != null && cast != null && cast.Ability.WeaponAttack;
             if (shoots) archer.Draw(cast.Use.Target, cast.Ability.Channeled ? 1f : (float)((world.Now - cast.StartedAt) / Math.Max(0.01, cast.EndsAt - cast.StartedAt)));
             else if (archer != null) archer.StopDrawing();
@@ -238,6 +242,7 @@ namespace FourPillars.Presentation
         {
             if (dead) return;
             CombatUnit unit = fighter.Unit;
+            if (happened.Source == unit || happened.Target == unit) alertUntil = Time.time + AlertSeconds;
             if (happened.Source == unit)
             {
                 if (happened.Id == CombatRules.AutoAttackId)

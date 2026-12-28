@@ -15,20 +15,25 @@ namespace FourPillars.Presentation
         private const float ShotDelay = 0.15f;
         private const float RaiseSeconds = 0.09f, LowerSeconds = 0.3f, TurnSharpness = 25f;
         // The chest shows its left side, like any archer.
-        private const float SideStance = 55f, MaxAimAngle = 75f, Straighten = 14f, Cant = 14f;
+        private const float SideStance = 55f, MaxAimAngle = 75f, Lean = 4f, Cant = 14f;
         private const float RestString = 0.16f, PullLength = 0.46f, StringTop = 0.8f;
-        private const float PalmDistance = 0.1f;
 
         [SerializeField] private Transform bow;
         [SerializeField] private LineRenderer bowstring;
         [SerializeField] private GameObject nocked;
         [SerializeField] private ArrowFlight arrow;
 
+        [Header("Filled by Four Pillars > Fit Weapons")]
+        [SerializeField] private Transform[] stringFingers;
+        [SerializeField] private Quaternion[] relaxed, hooked;
+        [Tooltip("Where the string goes in the right hand, and how that hand points at the target.")]
+        [SerializeField] private Vector3 hook;
+        [SerializeField] private Quaternion hookRotation = Quaternion.identity;
+
         private Transform spine, chest, head;
         private Transform leftArm, leftForearm, leftHand, rightArm, rightForearm, rightHand;
-        private Vector3 bowPosition, aim;
-        private Quaternion bowRotation;
-        private float weight, pull, shootAt, holdUntil, drawnAt = float.MinValue;
+        private Vector3 aim, headFront, chestTop;
+        private float weight, fingers, pull, shootAt, holdUntil, drawnAt = float.MinValue;
         private bool drawing, waiting;
         private CombatUnit target;
         private Color color;
@@ -51,8 +56,9 @@ namespace FourPillars.Presentation
             rightArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
             rightForearm = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
             rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
-            bowPosition = bow.localPosition;
-            bowRotation = bow.localRotation;
+            // Before any animation the model looks ahead.
+            headFront = Quaternion.Inverse(head.rotation) * transform.forward;
+            chestTop = Quaternion.Inverse(chest.rotation) * transform.up;
             aim = transform.forward;
         }
 
@@ -105,8 +111,6 @@ namespace FourPillars.Presentation
         public void Apply(float facing)
         {
             weight = Mathf.MoveTowards(weight, IsBusy ? 1f : 0f, Time.deltaTime / (IsBusy ? RaiseSeconds : LowerSeconds));
-            bow.localPosition = bowPosition;
-            bow.localRotation = bowRotation;
             if (weight > 0f) Pose(Mathf.SmoothStep(0f, 1f, weight), facing);
 
             // With the bow already in its place, so the arrow leaves from there.
@@ -116,6 +120,8 @@ namespace FourPillars.Presentation
                 if (Time.time >= shootAt) Release();
             }
             bool holds = (drawing || waiting) && weight > 0.5f;
+            fingers = Mathf.MoveTowards(fingers, drawing || waiting ? 1f : 0f, Time.deltaTime / RaiseSeconds);
+            for (int i = 0; i < stringFingers.Length; i++) stringFingers[i].localRotation = Quaternion.Slerp(relaxed[i], hooked[i], fingers);
             nocked.SetActive(holds && bowstring.enabled);
             nocked.transform.localPosition = Vector3.back * StringAt(pull);
             bowstring.SetPosition(1, Vector3.back * (holds ? StringAt(pull) : RestString));
@@ -133,24 +139,33 @@ namespace FourPillars.Presentation
             aim = Vector3.Slerp(aim, goal, 1f - Mathf.Exp(-TurnSharpness * Time.deltaTime));
 
             Vector3 side = Vector3.Cross(Vector3.up, aim).normalized;
+            // Whatever the animation does with the chest and the head, they end up in the same place.
+            float chestTurn = Mathf.DeltaAngle(Yaw(Vector3.Cross(rightArm.position - leftArm.position, Vector3.up)), facing + yaw + SideStance);
+            float straighten = Lean - Vector3.SignedAngle(Vector3.up, Vector3.ProjectOnPlane(chest.rotation * chestTop, side), side);
             foreach (Transform bone in new[] { spine, chest })
             {
-                Turn(bone, side, -Straighten / 2f * amount);
-                Turn(bone, Vector3.up, (yaw + SideStance) / 2f * amount);
+                Turn(bone, side, straighten / 2f * amount);
+                Turn(bone, Vector3.up, chestTurn / 2f * amount);
             }
-            Turn(head, Vector3.up, -SideStance * amount);
+            Turn(head, Vector3.up, Mathf.DeltaAngle(Yaw(head.rotation * headFront), Yaw(aim)) * amount);
 
-            // Left arm straight to the target, with the bow standing in its hand.
+            // Left arm straight to the target. The bow is fixed in the hand, so the wrist is what makes it stand.
             float reach = Vector3.Distance(leftArm.position, leftForearm.position) + Vector3.Distance(leftForearm.position, leftHand.position);
-            Reach(leftArm, leftForearm, leftHand, leftArm.position + aim * reach * 0.96f, Vector3.down - side * 0.6f, amount);
-            Vector3 grip = leftHand.position + (leftHand.position - leftForearm.position).normalized * PalmDistance;
             Quaternion stands = Quaternion.LookRotation(aim, Quaternion.AngleAxis(-Cant, aim) * Vector3.up);
-            bow.SetPositionAndRotation(Vector3.Lerp(bow.position, grip, amount), Quaternion.Slerp(bow.rotation, stands, amount));
+            Quaternion leftWas = leftHand.localRotation, rightWas = rightHand.localRotation;
+            Reach(leftArm, leftForearm, leftHand, leftArm.position + aim * reach * 0.96f, Vector3.down - side * 0.6f, amount);
+            leftHand.rotation = stands * Quaternion.Inverse(bow.localRotation);
+            leftHand.localRotation = Quaternion.Slerp(leftWas, leftHand.localRotation, amount);
 
-            // Right hand on the string, and still back for a moment after letting it go.
+            // Fingers of the right hand on the string, and still back for a moment after letting it go.
             Vector3 onString = bow.TransformPoint(Vector3.back * StringAt(pull));
-            Reach(rightArm, rightForearm, rightHand, onString - aim * PalmDistance, side + Vector3.up * 0.35f - aim * 0.5f, amount);
+            Quaternion pulls = stands * Quaternion.Inverse(hookRotation);
+            Reach(rightArm, rightForearm, rightHand, onString - pulls * hook, side + Vector3.up * 0.35f - aim * 0.5f, amount);
+            rightHand.rotation = pulls;
+            rightHand.localRotation = Quaternion.Slerp(rightWas, rightHand.localRotation, amount);
         }
+
+        private static float Yaw(Vector3 direction) => Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
 
         private static void Turn(Transform bone, Vector3 axis, float degrees) => bone.rotation = Quaternion.AngleAxis(degrees, axis) * bone.rotation;
 

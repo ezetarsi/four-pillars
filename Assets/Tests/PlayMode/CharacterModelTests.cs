@@ -122,5 +122,46 @@ namespace FourPillars.Tests
                 yield return new WaitForSeconds(1.5f);
             }
         }
+
+        [UnityTest]
+        public IEnumerator TheHandsHoldTheirWeapons()
+        {
+            yield return TestMatch.LoadInCombat();
+            foreach (Fighter fighter in new[] { TestMatch.Match.Player.Fighter, TestMatch.Rival })
+            {
+                var animator = fighter.GetComponentInChildren<Animator>();
+                foreach (HumanBodyBones side in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+                {
+                    Transform hand = animator.GetBoneTransform(side), weapon = hand.Find("Bow") != null ? hand.Find("Bow") : hand.Find("Dagger");
+                    Transform finger = hand.Find(side.ToString().Replace("Hand", "") + "Finger11");
+                    Assert.That(finger, Is.Not.Null, $"{animator.name} {side}");
+                    if (weapon == null) continue;
+                    // Closed: the tip comes back to the palm.
+                    Transform last = finger.GetChild(0).GetChild(0);
+                    Assert.That(Quaternion.Angle(hand.rotation, last.rotation), Is.GreaterThan(60f), $"{animator.name} {side}");
+                    Assert.That(Vector3.Distance(weapon.position, finger.GetChild(0).position), Is.LessThan(0.2f), $"{animator.name} {side}");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheHunterStaysInGuardBetweenShots()
+        {
+            yield return TestMatch.LoadInCombat();
+            TestMatch.Match.Player.enabled = false;
+            Fighter hunter = TestMatch.Match.Player.Fighter, rogue = TestMatch.Rival;
+            var animator = hunter.GetComponentInChildren<Animator>();
+            hunter.Unit.Position = new Vector3(-3f, 0.1f, -14f);
+            rogue.Unit.Position = new Vector3(3f, 0.1f, -5f);
+            hunter.Unit.Target = rogue.Unit;
+            yield return null;
+            TestMatch.Match.World.Use(hunter.Unit, hunter.Unit.Ability(HunterKit.SteadyShot));
+            yield return new WaitForSeconds(1f);
+            for (float end = Time.time + 3f; Time.time < end;)
+            {
+                Assert.That(animator.GetFloat("Alert"), Is.GreaterThan(0.9f));
+                yield return null;
+            }
+        }
     }
 }
