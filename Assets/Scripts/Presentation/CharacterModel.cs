@@ -46,6 +46,8 @@ namespace FourPillars.Presentation
 
         private static readonly int Speed = Animator.StringToHash("Speed"), Pace = Animator.StringToHash("Pace"), ActionSpeed = Animator.StringToHash("ActionSpeed");
         private static readonly int Locomotion = Animator.StringToHash("Move"), Dead = Animator.StringToHash("Dead");
+        private static readonly int Jump = Animator.StringToHash("Jump"), JumpRun = Animator.StringToHash("JumpRun"), Land = Animator.StringToHash("Land");
+        private static readonly int TurnLeft = Animator.StringToHash("TurnLeft"), TurnRight = Animator.StringToHash("TurnRight");
         private static readonly int Empty = Animator.StringToHash("Empty"), Aim = Animator.StringToHash("Aim");
         private const int WholeBody = 0, UpperBody = 1;
         private const float Blend = 0.1f, SpeedSmoothing = 0.06f, BackwardsAngle = 100f;
@@ -53,8 +55,13 @@ namespace FourPillars.Presentation
         private const float FacingSharpness = 25f, LegsSharpness = 14f;
         // Meters per second of the clips at the ends of the blend tree.
         private const float TopSpeed = 7f, TopBackSpeed = 4.5f;
-        // Without clips for these: small steps to turn in place, and a frozen stride in the air.
-        private const float TurnInPlaceDegrees = 60f, TurnInPlaceSpeed = 1.2f, AirSpeed = 3.5f, AirPace = 0.12f;
+        // The clips of the jump and the turn last this and turn at this pace.
+        private const float JumpSeconds = 0.69f, LandSeconds = 0.42f, TurnClipDegrees = 180f;
+        // Degrees per second. It takes more to start stepping than to go on.
+        private const float TurnStart = 60f, TurnStop = 25f, TurnRateSharpness = 14f;
+        // Seconds into the run where its legs are like at the end of the running jump.
+        private const float LandingStride = 0.1f;
+        private const float WalkingSpeed = 0.3f;
 
         [SerializeField] private ClassModel[] models;
 
@@ -63,7 +70,8 @@ namespace FourPillars.Presentation
         private Animator animator;
         private Transform model;
         private Transform[] torso;
-        private float busyUntil, facing, lastYaw, legs;
+        private float busyUntil, facing, lastYaw, legs, turnRate, landEndsAt;
+        private int body = Locomotion;
         private bool dead, aiming, acting;
 
         private void Start()
@@ -97,7 +105,7 @@ namespace FourPillars.Presentation
             {
                 dead = unit.IsDead;
                 acting = aiming = false;
-                animator.CrossFadeInFixedTime(dead ? Dead : Locomotion, Blend, WholeBody);
+                Body(dead ? Dead : Locomotion, Blend);
                 animator.CrossFadeInFixedTime(Empty, Blend, UpperBody);
             }
             Walk();
@@ -128,12 +136,14 @@ namespace FourPillars.Presentation
         /// <summary>The legs go where the movement does. The chest and the head keep looking where the fighter does.</summary>
         private void Walk()
         {
-            float yaw = fighter.Yaw, turned = Mathf.Abs(Mathf.DeltaAngle(lastYaw, yaw)) / Mathf.Max(Time.deltaTime, 0.0001f);
+            float yaw = fighter.Yaw;
+            turnRate = Mathf.Lerp(turnRate, Mathf.DeltaAngle(lastYaw, yaw) / Mathf.Max(Time.deltaTime, 0.0001f), Ease(TurnRateSharpness));
             lastYaw = yaw;
             Vector3 local = Quaternion.Inverse(Quaternion.Euler(0f, yaw, 0f)) * fighter.Velocity;
             float speed = new Vector2(local.x, local.z).magnitude, side = 0f, pace = 1f;
+            bool jumps = body == Jump || body == JumpRun;
             if (dead) speed = 0f;
-            else if (speed > 0.3f)
+            else if (speed > WalkingSpeed)
             {
                 side = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
                 if (Mathf.Abs(side) > BackwardsAngle)
@@ -143,18 +153,50 @@ namespace FourPillars.Presentation
                 }
                 pace = Mathf.Max(1f, Mathf.Abs(speed) / (speed < 0f ? TopBackSpeed : TopSpeed));
             }
-            else if (turned > TurnInPlaceDegrees) speed = TurnInPlaceSpeed;
-            if (fighter.Airborne && !dead)
-            {
-                if (Mathf.Abs(speed) < AirSpeed) speed = AirSpeed;
-                pace = AirPace;
-            }
+            // Turning in the air turns the whole body: the legs stay as they left the ground.
+            if (jumps && fighter.Airborne) side = legs;
             animator.SetFloat(Speed, Mathf.Clamp(speed, -TopBackSpeed, TopSpeed), SpeedSmoothing, Time.deltaTime);
+            if (!dead) ChooseBody(speed, ref pace);
             animator.SetFloat(Pace, pace);
 
             if (!dead) facing = Mathf.LerpAngle(facing, yaw, Ease(FacingSharpness));
             legs = Mathf.Lerp(legs, side, Ease(LegsSharpness));
             model.rotation = Quaternion.Euler(0f, facing + legs, 0f);
+        }
+
+        private void ChooseBody(float speed, ref float pace)
+        {
+            bool jumps = body == Jump || body == JumpRun, walks = Mathf.Abs(speed) > WalkingSpeed;
+            if (fighter.Airborne)
+            {
+                if (!jumps) Body(speed > WalkingSpeed ? JumpRun : Jump, 0.06f);
+                pace = fighter.AirSeconds > 0f ? JumpSeconds / fighter.AirSeconds : 1f;
+            }
+            else if (jumps && !walks)
+            {
+                Body(Land, 0.05f);
+                landEndsAt = Time.time + LandSeconds;
+            }
+            else if (walks) Body(Locomotion, jumps ? 0.12f : Blend, body == JumpRun ? LandingStride : 0f);
+            else if (body == Land && Time.time < landEndsAt) pace = 1f;
+            else
+            {
+                bool turns = body == TurnLeft || body == TurnRight;
+                if (Mathf.Abs(turnRate) > (turns ? TurnStop : TurnStart))
+                {
+                    Body(turnRate > 0f ? TurnRight : TurnLeft, Blend);
+                    pace = Mathf.Clamp(Mathf.Abs(turnRate) / TurnClipDegrees, 0.6f, 2.5f);
+                }
+                else Body(Locomotion, Blend * 1.5f);
+            }
+        }
+
+        /// <param name="start">Seconds into the clip to start from.</param>
+        private void Body(int state, float blend, float start = 0f)
+        {
+            if (state == body) return;
+            body = state;
+            animator.CrossFadeInFixedTime(state, blend, WholeBody, start);
         }
 
         /// <summary>After the animation, which writes the bones every frame.</summary>
