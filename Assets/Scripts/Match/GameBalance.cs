@@ -14,7 +14,19 @@ namespace FourPillars.Match
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() => current = null;
 
-        private static Balance Load() => Parse(File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "balance.json")));
+        /// <summary>Changes with any difference in the file, except line endings, which depend on how it was downloaded.</summary>
+        public static string Fingerprint
+        {
+            get
+            {
+                using (var hash = System.Security.Cryptography.SHA256.Create())
+                    return System.Convert.ToBase64String(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(ReadFile().Replace("\r\n", "\n"))));
+            }
+        }
+
+        private static string ReadFile() => File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "balance.json"));
+
+        private static Balance Load() => Parse(ReadFile());
 
         internal static Balance Parse(string json) => new Balance(JsonUtility.FromJson<BalanceFile>(json));
     }

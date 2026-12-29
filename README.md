@@ -49,3 +49,9 @@ powershell -ExecutionPolicy Bypass -File Tools/build.ps1
 ```
 
 Queda en `Builds/Windows/Four Pillars.exe`, que no se sube al repo. Para pasárselo a alguien hace falta la carpeta `Windows` entera.
+
+## Jugar online
+
+En el menú, **Jugar online**. Uno crea la partida y le pasa el código al otro. Los dos necesitan la misma versión del juego y del balance. Usa Unity Relay, así que el proyecto tiene que estar vinculado a Unity Cloud.
+
+Para probar con dos copias en la misma PC, sin internet, abrir las dos con `-direct`. El código es `LOCAL1`. Para probar Relay con dos copias en la misma PC, abrir una con `-profile otro`.

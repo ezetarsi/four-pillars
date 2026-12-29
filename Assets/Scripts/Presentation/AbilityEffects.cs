@@ -57,7 +57,8 @@ namespace FourPillars.Presentation
         private readonly List<(string, Vector3)> gone = new List<(string, Vector3)>();
         private Fighter fighter;
         private CombatWorld world;
-        private Vector3 before;
+        // Online, nobody is told where a hidden enemy is.
+        private Vector3 before, lastSeen;
         private MaterialPropertyBlock block;
 
         private void Start()
@@ -66,7 +67,7 @@ namespace FourPillars.Presentation
             if (fighter.Unit == null) return;
             foreach (GameObject effect in effects) prefabs[effect.name] = effect;
             block = new MaterialPropertyBlock();
-            before = fighter.Unit.Position;
+            before = lastSeen = fighter.Unit.Position;
             world = GetComponentInParent<CombatRunner>().World;
             world.Happened += Show;
         }
@@ -82,6 +83,7 @@ namespace FourPillars.Presentation
         {
             if (world == null) return;
             before = fighter.Unit.Position;
+            if (IsSeen(fighter.Unit)) lastSeen = before;
             ShowZones();
             for (int i = held.Count - 1; i >= 0; i--)
             {
@@ -175,7 +177,7 @@ namespace FourPillars.Presentation
 
             Quaternion facing = Facing(target);
             // It may have already moved: it leaves from where it was.
-            if (IsSeen(me) || Vanishes.Contains(id)) Play(id, Travel, before, facing, Flies(id), Swing(ability, target));
+            if (IsSeen(me) || Vanishes.Contains(id)) Play(id, Travel, Vanishes.Contains(id) ? lastSeen : before, facing, Flies(id), Swing(ability, target));
             Blow(id, target, Wait(ability, target));
         }
 
@@ -194,7 +196,7 @@ namespace FourPillars.Presentation
         private void Blow(string id, CombatUnit target, float wait, bool first = false)
         {
             if (!IsSeen(target) && !Vanishes.Contains(id)) return;
-            Vector3 place = id == HunterKit.Retreat ? before : id == RogueKit.BehindTheCurtain ? fighter.Unit.Position : target.Position;
+            Vector3 place = id == HunterKit.Retreat ? before : id == RogueKit.BehindTheCurtain ? fighter.Unit.Position : Vanishes.Contains(id) ? lastSeen : target.Position;
             Quaternion facing = Facing(target);
             Play(id, Impact, place, facing, piece => piece != BrokenRune, wait, first);
             if (StatusWithTheBlow.Contains(id)) Play(id, Status, place, facing, null, wait);

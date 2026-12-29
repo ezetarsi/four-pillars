@@ -5,6 +5,7 @@
         "FourPillars.Core",
         "FourPillars.Combat",
         "FourPillars.Match",
+        "FourPillars.Net",
         "FourPillars.Presentation",
         "FourPillars.UI",
         "UnityEngine.UI",

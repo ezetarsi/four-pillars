@@ -65,6 +65,19 @@ namespace FourPillars.Match
             else if (TimeLeft <= 0f) Next();
         }
 
+        /// <summary>Copies the state of the one on the server, for the PC that only shows it.</summary>
+        public void Show(SeriesPhase phase, float timeLeft, int wins1, int wins2, int lastWinner, bool sidesSwapped)
+        {
+            bool changed = phase != Phase;
+            Phase = phase;
+            TimeLeft = timeLeft;
+            wins[1] = wins1;
+            wins[2] = wins2;
+            LastWinner = lastWinner;
+            SidesSwapped = sidesSwapped;
+            if (changed) Changed?.Invoke(phase);
+        }
+
         /// <summary>Everyone is ready: no need to wait for the whole time.</summary>
         public void Ready()
         {

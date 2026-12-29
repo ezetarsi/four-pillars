@@ -83,6 +83,11 @@ namespace FourPillars.Combat
         /// <summary>A jump or pull that an ability asked for. The body takes it and makes it, stopping at walls.</summary>
         public Leap? PendingLeap;
 
+        /// <summary>Last place and facing that came from the PC that moves it. Its body goes there.</summary>
+        public Vector3 NetPosition, NetForward = Vector3.forward;
+        /// <summary>When it was there, in the clock of that PC.</summary>
+        public float NetTime = float.MinValue;
+
         public CombatUnit Target;
         /// <summary>Turn to the target by itself when using an ability or attacking.</summary>
         public bool AutoFace = true;
@@ -195,11 +200,14 @@ namespace FourPillars.Combat
         public float RangeOf(AbilityDefinition ability) =>
             Number(ability, BalanceKeys.Range) + (ability.Target == TargetKind.Enemy ? RangeBonus + Sum(e => e.RangeBonus) : 0f);
 
-        public AbilityDefinition Ability(string id)
+        public AbilityDefinition Ability(string id) => FindAbility(id) ?? throw new KeyNotFoundException($"{Name} does not have '{id}'.");
+
+        /// <summary>Null if it does not have it.</summary>
+        public AbilityDefinition FindAbility(string id)
         {
             foreach (AbilityDefinition ability in Abilities)
                 if (ability.Id == id) return ability;
-            throw new KeyNotFoundException($"{Name} does not have '{id}'.");
+            return null;
         }
 
         public bool CanAct => !IsDead && !effects.Exists(e => e.Incapacitates);

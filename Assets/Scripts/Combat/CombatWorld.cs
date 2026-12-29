@@ -6,8 +6,8 @@ using UnityEngine;
 namespace FourPillars.Combat
 {
     /// <summary>
-    /// Runs a fight. It only advances with Tick, and only the server ticks it.
-    /// This part has damage, healing and effects; the other one, abilities.
+    /// Runs a fight. It only advances with Tick, and only the server runs it for real.
+    /// This part has damage, healing and effects; the others, abilities and the state that travels.
     /// </summary>
     public sealed partial class CombatWorld
     {
@@ -121,6 +121,11 @@ namespace FourPillars.Combat
 
         public void Tick(float seconds)
         {
+            if (IsReplica)
+            {
+                TickReplica(seconds);
+                return;
+            }
             Now += seconds;
             // By index: an ability can add a unit in the middle of a tick.
             for (int i = 0; i < units.Count; i++) TickEffects(units[i]);

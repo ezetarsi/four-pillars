@@ -17,7 +17,7 @@ namespace FourPillars.Tests
             SceneManager.LoadScene(SceneNames.MainMenu);
             yield return null;
             yield return null;
-            Press("Jugar con Pícaro");
+            Press("Practicar con Pícaro");
             yield return TestMatch.WaitForPlayers();
             Assert.That(TestMatch.Match.Player.Fighter.Unit.Class.Id, Is.EqualTo(RogueKit.ClassId));
             Assert.That(TestMatch.Rival.Unit.Class.Id, Is.EqualTo(HunterKit.ClassId));
@@ -28,7 +28,7 @@ namespace FourPillars.Tests
             yield return null;
             Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(SceneNames.MainMenu));
             // The next tests expect the usual classes.
-            Press("Jugar con Cazador");
+            Press("Practicar con Cazador");
             yield return TestMatch.WaitForPlayers();
             Assert.That(TestMatch.Match.Player.Fighter.Unit.Class.Id, Is.EqualTo(HunterKit.ClassId));
         }
