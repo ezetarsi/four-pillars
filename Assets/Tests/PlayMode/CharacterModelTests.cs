@@ -270,6 +270,9 @@ namespace FourPillars.Tests
                     Transform hand = animator.GetBoneTransform(side), weapon = hand.Find("Bow") != null ? hand.Find("Bow") : hand.Find("Dagger");
                     Transform finger = hand.Find(side.ToString().Replace("Hand", "") + "Finger11");
                     Assert.That(finger, Is.Not.Null, $"{animator.name} {side}");
+                    // With a finger missing, another one is taken for the thumb and the weapon ends on the back of the hand.
+                    int fingers = hand.Cast<Transform>().Count(t => t.name.Contains("Finger") || t.name.Contains("Thumb"));
+                    Assert.That(fingers, Is.GreaterThanOrEqualTo(4), $"{animator.name} {side}");
                     if (weapon == null) continue;
                     // Closed: the tip comes back to the palm.
                     Transform last = finger.GetChild(0).GetChild(0);
