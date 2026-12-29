@@ -27,9 +27,11 @@ namespace FourPillars.Combat
         /// <summary>Damage, healing or absorb of the whole ability.</summary>
         public float Amount(string kind) => Caster.Amount(Ability, kind);
 
+        public float Damage => Ability.DamageOf(Caster);
+
         /// <summary>Hits the target with the ability's damage. In a channel, with one pulse of it.</summary>
-        public float Hit(float multiplier = 1f, DamageModifiers modifiers = default) =>
-            World.DealDamage(Caster, Target, Amount(BalanceKeys.Damage) * multiplier / PulseCount, Ability.School, Ability.Id, modifiers);
+        public float Hit(float multiplier = 1f) =>
+            World.DealDamage(Caster, Target, Damage * multiplier / PulseCount, Ability.School, Ability.Id, Ability.ModifiersOf(Caster, FromStealth));
 
         /// <summary>Puts an effect on the target.</summary>
         public bool Apply(Effect effect) => World.ApplyEffect(Caster, Target, effect);
@@ -55,6 +57,18 @@ namespace FourPillars.Combat
         public bool KeepsStealth;
         /// <summary>On an enemy, without having to look at it.</summary>
         public bool AnyFacing;
+        /// <summary>Its damage is for each combo point spent.</summary>
+        public bool PerComboPoint;
+        /// <summary>Its damage comes little by little, from an effect of this type.</summary>
+        public DispelType? OverTime;
+        /// <summary>A longer effect does more damage, not the same one more slowly.</summary>
+        public bool KeepsItsRate;
+        /// <summary>The summon does the damage.</summary>
+        public bool BySummon;
+        /// <summary>Part of its own health that it heals, as a fraction.</summary>
+        public float HealthHealed;
+        /// <summary>What it changes in its own hits. The second one is whether it comes from stealth.</summary>
+        public Func<CombatUnit, bool, DamageModifiers> HitModifiers;
         /// <summary>Its cooldown does not start.</summary>
         public Func<AbilityUse, bool> SkipsCooldown;
         /// <summary>Extra requirement, checked before starting.</summary>
@@ -65,5 +79,13 @@ namespace FourPillars.Combat
         public Action<AbilityUse> Resolve;
 
         public AbilityDefinition(AbilityData data) => Data = data;
+
+        public bool HasDamage => Data.Values.Has(BalanceKeys.Damage) || Data.Values.Has(BalanceKeys.Damage + BalanceKeys.PowerSuffix);
+
+        /// <summary>Of the whole ability, or for each combo point, before any bonus.</summary>
+        public float DamageOf(CombatUnit caster) => caster.Amount(this, BalanceKeys.Damage)
+            * (KeepsItsRate ? caster.Number(this, BalanceKeys.Duration) / Data.Values.Get(BalanceKeys.Duration) : 1f);
+
+        internal DamageModifiers ModifiersOf(CombatUnit caster, bool fromStealth) => HitModifiers?.Invoke(caster, fromStealth) ?? default;
     }
 }

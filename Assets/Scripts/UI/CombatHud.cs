@@ -1,4 +1,3 @@
-using System.Linq;
 using FourPillars.Combat;
 using FourPillars.Core;
 using FourPillars.Match;
@@ -25,8 +24,13 @@ namespace FourPillars.UI
         private Nameplates plates;
         private SeriesPanel series;
         private LeavePanel leave;
+        private TrainingPanel training;
+        private ControlAlerts alerts;
+        private AbilityHand hand;
+        private AbilityTip tip;
+        private SpellBook book;
         private Image[] comboPoints;
-        private Text control, message;
+        private Text message;
         private float messageUntil;
 
         private void OnEnable()
@@ -42,6 +46,8 @@ namespace FourPillars.UI
             if (player == null) return;
             player.Used -= ShowProblem;
             player.MenuAsked -= leave.Toggle;
+            player.UnitAt = null;
+            match.World.Happened -= alerts.Add;
             match.World.Happened -= numbers.Add;
             match.World.Happened -= ShowLostCast;
         }
@@ -58,8 +64,10 @@ namespace FourPillars.UI
             own = new UnitFrame(root, "Own", new Vector2(-420f, 230f), withCast: false);
             target = new UnitFrame(root, "Target", new Vector2(420f, 230f), withCast: true);
             cast = new CastBar(root, bottom, new Vector2(0f, 300f), new Vector2(360f, 24f));
-            bar = new ActionBar(root, player);
-            control = HudStyle.Label(HudStyle.Box(root, "Control", new Vector2(0.5f, 0.5f), new Vector2(0f, 120f), new Vector2(600f, 40f)), 32, color: HudStyle.Warning);
+            hand = new AbilityHand(root);
+            tip = new AbilityTip(root, match.World, player);
+            bar = new ActionBar(root, player, hand, tip);
+            alerts = new ControlAlerts(root, player.Fighter.Unit);
             message = HudStyle.Label(HudStyle.Box(root, "Message", new Vector2(0.5f, 0.5f), new Vector2(0f, -140f), new Vector2(600f, 30f)), 20, color: HudStyle.Enemy);
 
             int points = player.Fighter.Unit.Class.Id == RogueKit.ClassId ? CombatRules.MaxComboPoints : 0;
@@ -71,11 +79,15 @@ namespace FourPillars.UI
                 comboPoints[i] = HudStyle.Fill(gem, Color.black);
             }
 
-            series = new SeriesPanel(root, match, player);
+            if (match.IsTraining) training = new TrainingPanel(root, match, player);
+            else series = new SeriesPanel(root, match, player);
             leave = new LeavePanel(root);
+            book = new SpellBook(root, player, hand, tip);
 
             player.Used += ShowProblem;
             player.MenuAsked += leave.Toggle;
+            player.UnitAt = plates.UnitAt;
+            match.World.Happened += alerts.Add;
             match.World.Happened += numbers.Add;
             match.World.Happened += ShowLostCast;
         }
@@ -113,11 +125,14 @@ namespace FourPillars.UI
             bar.Update(world, unit, player.Aiming);
             plates.Update(world, unit, view);
             numbers.Update(view);
-            series.Update();
+            series?.Update();
+            training?.Update();
+            book.Update();
+            alerts.Update(world);
+            hand.Update();
+            tip.Update();
             for (int i = 0; i < comboPoints.Length; i++) comboPoints[i].color = i < unit.ComboPoints ? HudStyle.ComboPoint : Color.black;
 
-            Effect worst = unit.Effects.Where(e => e.Control != null).OrderByDescending(e => e.EndsAt).FirstOrDefault();
-            control.text = worst == null ? "" : $"{HudText.Of((ControlCategory)worst.Control)}  {HudText.Seconds((float)(worst.EndsAt - world.Now))}";
             // Attacks stop by themselves with the back turned. Someone who runs away already knows.
             if (Time.time >= messageUntil && !unit.IsMoving && world.HasItsBackTurned(unit)) Show(CastResult.NotInFront);
             message.enabled = Time.time < messageUntil;

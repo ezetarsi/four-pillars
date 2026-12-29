@@ -2,7 +2,6 @@ using System.Collections;
 using FourPillars.Core;
 using FourPillars.Match;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace FourPillars.Tests
 {
@@ -17,7 +16,7 @@ namespace FourPillars.Tests
             PlayerBuilds.KeyPrefix = "test-builds";
             PlayerBuilds.Clear("cazador");
             PlayerBuilds.Clear("picaro");
-            SceneManager.LoadScene(SceneNames.Match);
+            PracticeSetup.Play("cazador", "picaro");
             yield return WaitForPlayers();
         }
 

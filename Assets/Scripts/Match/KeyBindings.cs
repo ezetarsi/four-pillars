@@ -13,8 +13,8 @@ namespace FourPillars.Match
         public const string Shift = "shift+";
         private const string Saved = "key.";
 
-        /// <summary>They open the menu, say ready and open the talents, and their buttons name them.</summary>
-        private static readonly string[] Reserved = { "escape", "enter", "n" };
+        /// <summary>They open the menu, say ready, and open the talents and the abilities, and their buttons name them.</summary>
+        private static readonly string[] Reserved = { "escape", "enter", "n", "p" };
 
         private static readonly Dictionary<string, string> Defaults = new Dictionary<string, string>
         {

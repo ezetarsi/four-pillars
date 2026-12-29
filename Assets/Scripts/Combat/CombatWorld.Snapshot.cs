@@ -115,7 +115,10 @@ namespace FourPillars.Combat
         {
             Now += seconds;
             foreach (CombatUnit unit in units)
+            {
+                if (unit.IsMoving) unit.LastMovedAt = Now;
                 if (unit.Target != null && !CanSee(unit, unit.Target)) unit.Target = null;
+            }
         }
 
         private void WriteUnit(BinaryWriter writer, CombatUnit unit, CombatUnit viewer)
@@ -247,6 +250,9 @@ namespace FourPillars.Combat
             writer.Write(effect.HasteBonus);
             writer.Write(effect.RangeBonus);
             writer.Write(effect.Absorb);
+            writer.Write(effect.DamageBonus);
+            writer.Write(effect.ConditionalTalentBonus);
+            writer.Write(effect.DamageReduction);
         }
 
         private Effect ReadEffect(BinaryReader reader, CombatUnit target, double now)
@@ -278,7 +284,10 @@ namespace FourPillars.Combat
                 SpeedBonus = reader.ReadSingle(),
                 HasteBonus = reader.ReadSingle(),
                 RangeBonus = reader.ReadSingle(),
-                Absorb = reader.ReadSingle()
+                Absorb = reader.ReadSingle(),
+                DamageBonus = reader.ReadSingle(),
+                ConditionalTalentBonus = reader.ReadSingle(),
+                DamageReduction = reader.ReadSingle()
             };
         }
 

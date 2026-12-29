@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using FourPillars.Combat;
 using FourPillars.Core;
 using FourPillars.Match;
@@ -6,44 +5,30 @@ using UnityEngine;
 
 namespace FourPillars.Presentation
 {
-    /// <summary>A disc for the ability being aimed. Once it is on the ground, AbilityEffects shows it.</summary>
+    /// <summary>The circle of the ability being aimed. Once it is on the ground, AbilityEffects shows it.</summary>
     public sealed class GroundMarkers : MonoBehaviour
     {
-        private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-        private static readonly Color Own = new Color32(0x1F, 0x8A, 0x8C, 0xFF), Blocked = new Color32(0x3A, 0x40, 0x58, 0xFF);
-
         [SerializeField] private PracticeSetup match;
-        [SerializeField] private Renderer discPrefab;
-
-        private readonly List<Renderer> discs = new List<Renderer>();
-        private MaterialPropertyBlock block;
-
-        private void Awake() => block = new MaterialPropertyBlock();
+        [SerializeField] private GroundDecal circle;
+        [ColorUsage(false, true)] [SerializeField] private Color color, accent;
+        [Tooltip("Where the ability cannot go.")]
+        [ColorUsage(false, true)] [SerializeField] private Color blockedColor, blockedAccent;
 
         private void LateUpdate()
         {
-            if (match.Player == null) return;
-            int used = 0;
-            CombatUnit me = match.Player.Fighter.Unit;
-            AbilityDefinition aiming = match.Player.Aiming;
-            if (aiming != null)
+            AbilityDefinition aiming = match.Player == null ? null : match.Player.Aiming;
+            if (aiming == null)
             {
-                float radius = me.Number(aiming, BalanceKeys.Radius);
-                bool reaches = match.World.CanUse(me, aiming, point: match.Player.AimPoint) != CastResult.OutOfRange;
-                Show(used++, match.Player.AimPoint, radius > 0f ? radius : HunterKit.FrostTrapRadius, reaches ? Own : Blocked);
+                circle.Hide();
+                return;
             }
-            for (int i = used; i < discs.Count; i++) discs[i].enabled = false;
-        }
-
-        private void Show(int index, Vector3 position, float radius, Color color)
-        {
-            if (index == discs.Count) discs.Add(Instantiate(discPrefab, transform));
-            Renderer disc = discs[index];
-            disc.enabled = true;
-            disc.transform.position = position + Vector3.up * 0.02f;
-            disc.transform.localScale = new Vector3(radius * 2f, 0.01f, radius * 2f);
-            block.SetColor(BaseColor, color);
-            disc.SetPropertyBlock(block);
+            CombatUnit me = match.Player.Fighter.Unit;
+            Vector3 point = match.Player.AimPoint;
+            float radius = me.Number(aiming, BalanceKeys.Radius);
+            CastResult answer = match.World.CanUse(me, aiming, point: point);
+            bool blocked = answer == CastResult.OutOfRange || answer == CastResult.NoLineOfSight;
+            circle.Tint(blocked ? blockedColor : color, blocked ? blockedAccent : accent);
+            circle.Show(point, radius > 0f ? radius : HunterKit.FrostTrapRadius);
         }
     }
 }

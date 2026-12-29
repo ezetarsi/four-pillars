@@ -12,7 +12,7 @@ namespace FourPillars.EditorTools
     /// </summary>
     public sealed class VfxImporter : AssetPostprocessor
     {
-        private const string Folder = "Assets/VFX/Textures/";
+        private const string Folder = "Assets/VFX/Textures/", Markers = "Assets/VFX/Markers/";
 
         private static readonly string[] Painted =
         {
@@ -36,6 +36,7 @@ namespace FourPillars.EditorTools
 
         private void OnPreprocessTexture()
         {
+            if (assetPath.StartsWith(Markers, StringComparison.Ordinal) && assetImporter.importSettingsMissing) ImportMarker((TextureImporter)assetImporter);
             if (!assetPath.StartsWith(Folder, StringComparison.Ordinal) || !assetImporter.importSettingsMissing) return;
 
             string piece = PieceName(assetPath);
@@ -54,6 +55,16 @@ namespace FourPillars.EditorTools
             importer.mipmapEnabled = !ramp;
             importer.maxTextureSize = 2048;
             importer.textureCompression = ramp ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
+        }
+
+        /// <summary>The masks of GroundDecal.shader, seen almost from the side.</summary>
+        private static void ImportMarker(TextureImporter importer)
+        {
+            importer.sRGBTexture = false;
+            importer.alphaSource = TextureImporterAlphaSource.None;
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.anisoLevel = 8;
+            importer.textureCompression = TextureImporterCompression.CompressedHQ;
         }
 
         /// <summary>File name without the grid: fx_est_veneno_fb4x4.png is fx_est_veneno.</summary>

@@ -11,7 +11,7 @@ namespace FourPillars.Match
 
         private PracticeSetup match;
 
-        /// <summary>Null until the arena is ready.</summary>
+        /// <summary>Null until the arena is ready, and during a training.</summary>
         public Series Series { get; private set; }
 
         private void Awake()
@@ -24,6 +24,7 @@ namespace FourPillars.Match
 
         private void Begin(PlayerController player)
         {
+            if (match.IsTraining) return;
             Series = new Series(match.World, new SeriesRules(GameBalance.Current));
             Series.Changed += OnChanged;
             OnChanged(Series.Phase);

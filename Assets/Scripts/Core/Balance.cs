@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace FourPillars.Core
 {
@@ -28,14 +29,30 @@ namespace FourPillars.Core
         public float GetFraction(string key) => Get(key) / 100f;
     }
 
+    internal static class Texts
+    {
+        /// <summary>Without the notes for whoever draws the icon or loads the numbers.</summary>
+        public static string ForPlayers(string text)
+        {
+            text ??= "";
+            int note = text.IndexOf("Ícono:", StringComparison.Ordinal);
+            if (note >= 0) text = text.Substring(0, note);
+            return Regex.Replace(text, @"\s*\((el valor|la duración) cargad[oa][^)]*\)|\s*(El valor|La duración) cargad[oa][^.]*\.", "").Trim();
+        }
+    }
+
     public sealed class ClassData
     {
         public string Id { get; }
         public string Name { get; }
+        /// <summary>Name of what its abilities cost.</summary>
+        public string Resource { get; }
         public Values Values { get; }
 
         internal ClassData(ClassEntry entry)
         {
+            // The first word: the rest is a note about how it works.
+            Resource = (entry.recurso ?? "").Split(' ')[0];
             Id = entry.clave;
             Name = entry.nombre;
             Values = new Values(Id, entry.valores);
@@ -50,6 +67,8 @@ namespace FourPillars.Core
         /// <summary>Talent tree that unlocks it. Empty for a base ability.</summary>
         public string Tree { get; }
         public Values Values { get; }
+        /// <summary>What it does, to show it to the player, with the numbers it has without talents.</summary>
+        public string Description { get; }
         public bool IsBase => Tree.Length == 0;
 
         internal AbilityData(AbilityEntry entry)
@@ -58,6 +77,7 @@ namespace FourPillars.Core
             Name = entry.nombre;
             ClassId = entry.clase;
             Tree = entry.rama ?? "";
+            Description = Texts.ForPlayers(entry.descripcion);
             Values = new Values(ClassId + "/" + Id, entry.valores);
         }
     }
@@ -94,15 +114,8 @@ namespace FourPillars.Core
             AbilityId = entry.habilidad ?? "";
             Field = entry.campo ?? "";
             Mode = entry.modo ?? "";
-            Description = WithoutIconNote(entry.descripcion ?? "");
+            Description = Texts.ForPlayers(entry.descripcion);
             Values = new Values(ClassId + "/" + Id, entry.valores);
-        }
-
-        // The text ends with a note for whoever draws the icon.
-        private static string WithoutIconNote(string text)
-        {
-            int note = text.IndexOf("Ícono:", StringComparison.Ordinal);
-            return (note < 0 ? text : text.Substring(0, note)).Trim();
         }
     }
 
