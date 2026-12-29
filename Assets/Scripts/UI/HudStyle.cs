@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace FourPillars.UI
 {
-    /// <summary>Colors and basic pieces of the interface. The final fonts and frames only have to change here.</summary>
+    /// <summary>Colors and basic pieces of the interface. The fonts and frames come from the theme.</summary>
     public static class HudStyle
     {
         public static readonly Color Panel = new Color32(0x14, 0x1A, 0x33, 0xFF);
@@ -25,13 +25,16 @@ namespace FourPillars.UI
         /// <summary>Icons of abilities, talents and states. The HUD of the scene sets it.</summary>
         public static IconSet Icons;
 
-        private static Font font;
+        // Under this height a frame uses its thinnest border.
+        private const float ThinBox = 30f;
+        // From this size on, a panel has the big frame with gems.
+        private const float BigPanel = 170f;
+        private const float SmallButton = 50f;
+
         private static Sprite square;
 
-        private static Font Font => font != null ? font : font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
         /// <summary>A radial fill needs a sprite, even a plain one.</summary>
-        private static Sprite Square => square != null ? square
+        public static Sprite Square => square != null ? square
             : square = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), new Vector2(0.5f, 0.5f));
 
         public static Color ResourceColor(string classId) =>
@@ -83,46 +86,100 @@ namespace FourPillars.UI
             return rect;
         }
 
+        /// <summary>Flat rectangle of a color.</summary>
         public static Image Fill(RectTransform rect, Color color, bool clickable = false)
         {
             Image image = rect.gameObject.AddComponent<Image>();
-            image.sprite = Square;
             image.color = color;
             image.raycastTarget = clickable;
             return image;
         }
 
+        /// <summary>Uses a sprite whose corners keep their shape. A higher number makes them smaller.</summary>
+        public static Image Slice(Image image, Sprite sprite, float multiplier)
+        {
+            image.sprite = sprite;
+            image.type = Image.Type.Sliced;
+            image.pixelsPerUnitMultiplier = multiplier;
+            return image;
+        }
+
+        /// <summary>Plate with cut corners.</summary>
+        public static Image Plate(RectTransform rect, Color color, bool clickable = false) =>
+            Slice(Fill(rect, color, clickable), UiTheme.Current.Shape, CornerOf(rect));
+
+        /// <summary>Copper border on top of what the rectangle already has.</summary>
+        public static Image Ring(RectTransform rect, Color color) =>
+            Slice(Fill(Stretch(rect, "Ring"), color), UiTheme.Current.Ring, CornerOf(rect));
+
+        private static float CornerOf(RectTransform rect) => rect.rect.height < ThinBox ? 4f : 2f;
+
         /// <summary>Panel with a copper border.</summary>
         public static RectTransform Framed(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size)
         {
             RectTransform rect = Box(parent, name, anchor, position, size);
-            Fill(rect, Copper);
-            Fill(Stretch(rect, "Back", 2f), Panel);
+            if (Mathf.Min(size.x, size.y) >= BigPanel)
+            {
+                Slice(Fill(rect, Color.white), UiTheme.Current.Panel, 3f);
+                return rect;
+            }
+            Color back = Panel;
+            back.a = 0.92f;
+            Plate(rect, back);
+            Ring(rect, Copper);
             return rect;
         }
 
-        public static Image Button(Transform parent, string text, Vector2 anchor, Vector2 position, Vector2 size, UnityEngine.Events.UnityAction action)
+        public static Image Picture(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size, Sprite sprite)
+        {
+            Image image = Fill(Box(parent, name, anchor, position, size), Color.white);
+            image.sprite = sprite;
+            image.preserveAspect = true;
+            return image;
+        }
+
+        public static UiButton Button(Transform parent, string text, Vector2 anchor, Vector2 position, Vector2 size, UnityEngine.Events.UnityAction action)
         {
             RectTransform root = Box(parent, text, anchor, position, size);
-            Image image = Fill(root, Teal, clickable: true);
-            Label(Stretch(root, "Label"), 18).text = text;
+            Image image = Fill(root, Color.white, clickable: true);
+            UiButton look = root.gameObject.AddComponent<UiButton>();
+            look.Build(image, size);
+            RectTransform label = Stretch(root, "Label");
+            int height = Mathf.RoundToInt(Mathf.Clamp(size.y * 0.42f, 18f, 40f));
+            // The font of the titles is hard to read when small.
+            (size.y < SmallButton ? Number(label, height) : Title(label, height)).text = text;
             Button button = root.gameObject.AddComponent<Button>();
+            button.transition = Selectable.Transition.None;
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             button.onClick.AddListener(action);
-            return image;
+            return look;
+        }
+
+        /// <summary>Text in the font of the titles.</summary>
+        public static Text Title(RectTransform rect, int size, TextAnchor alignment = TextAnchor.MiddleCenter, Color? color = null) =>
+            In(UiTheme.Current.Title, Label(rect, size, alignment, color));
+
+        /// <summary>Text in the narrow font of the numbers.</summary>
+        public static Text Number(RectTransform rect, int size, TextAnchor alignment = TextAnchor.MiddleCenter, Color? color = null) =>
+            In(UiTheme.Current.Numbers, Label(rect, size, alignment, color));
+
+        private static Text In(Font font, Text text)
+        {
+            text.font = font;
+            return text;
         }
 
         public static Text Label(RectTransform rect, int size, TextAnchor alignment = TextAnchor.MiddleCenter, Color? color = null)
         {
             Text text = rect.gameObject.AddComponent<Text>();
-            text.font = Font;
+            text.font = UiTheme.Current.Body;
             text.fontSize = size;
             text.alignment = alignment;
             text.color = color ?? Text;
             text.raycastTarget = false;
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             text.verticalOverflow = VerticalWrapMode.Overflow;
-            rect.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+            rect.gameObject.AddComponent<Outline>().effectColor = new Color(0.03f, 0.04f, 0.1f, 0.8f);
             return text;
         }
     }
@@ -138,6 +195,7 @@ namespace FourPillars.UI
         {
             fill = HudStyle.Stretch(parent, name);
             Image = HudStyle.Fill(fill, color);
+            Image.sprite = UiTheme.Current.Bar;
         }
 
         public void Set(float from, float to)

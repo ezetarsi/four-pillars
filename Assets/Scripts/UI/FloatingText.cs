@@ -74,7 +74,7 @@ namespace FourPillars.UI
         {
             Entry entry = free.Count > 0 ? free.Pop() : new Entry
             {
-                Text = HudStyle.Label(HudStyle.Box(root, "Number", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(100f, 30f)), 22)
+                Text = HudStyle.Number(HudStyle.Box(root, "Number", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(100f, 30f)), 22)
             };
             entry.Text.text = text;
             entry.Text.color = color;

@@ -20,7 +20,7 @@ namespace FourPillars.UI
         private readonly RectTransform root;
         private readonly Text title, message, tipTitle, tipBody;
         private readonly Text[] treeTitles = new Text[3];
-        private readonly Image[] tabs = new Image[ClassIds.Length], saved = new Image[PlayerBuilds.PerClass];
+        private readonly UiButton[] tabs = new UiButton[ClassIds.Length], saved = new UiButton[PlayerBuilds.PerClass];
         private readonly GameObject playThis;
         private readonly RectTransform trees;
         private readonly List<Cell> cells = new List<Cell>();
@@ -41,7 +41,7 @@ namespace FourPillars.UI
             root = HudStyle.Framed(parent, "Talents", middle, Vector2.zero, new Vector2(1500f, 960f));
             // The whole panel stops the clicks, so they do not reach the arena.
             root.GetComponent<Image>().raycastTarget = true;
-            title = HudStyle.Label(HudStyle.Box(root, "Title", top, new Vector2(0f, -32f), new Vector2(700f, 40f)), 28);
+            title = HudStyle.Title(HudStyle.Box(root, "Title", top, new Vector2(0f, -32f), new Vector2(700f, 40f)), 28);
             for (int i = 0; i < ClassIds.Length; i++)
             {
                 string id = ClassIds[i];
@@ -51,9 +51,9 @@ namespace FourPillars.UI
 
             trees = HudStyle.Box(root, "Trees", top, new Vector2(0f, -415f), new Vector2(1440f, 610f));
             for (int i = 0; i < treeTitles.Length; i++)
-                treeTitles[i] = HudStyle.Label(HudStyle.Box(root, "Tree " + (i + 1), top, new Vector2((i - 1) * TreeWidth, -84f), new Vector2(TreeWidth, 28f)), 20);
+                treeTitles[i] = HudStyle.Title(HudStyle.Box(root, "Tree " + (i + 1), top, new Vector2((i - 1) * TreeWidth, -84f), new Vector2(TreeWidth, 28f)), 20);
 
-            tipTitle = HudStyle.Label(HudStyle.Box(root, "Tip title", bottom, new Vector2(0f, 226f), new Vector2(1400f, 28f)), 20, color: HudStyle.Warning);
+            tipTitle = HudStyle.Title(HudStyle.Box(root, "Tip title", bottom, new Vector2(0f, 226f), new Vector2(1400f, 28f)), 20, color: HudStyle.Warning);
             tipBody = HudStyle.Label(HudStyle.Box(root, "Tip", bottom, new Vector2(0f, 176f), new Vector2(1300f, 66f)), 18, TextAnchor.UpperCenter);
             tipBody.horizontalOverflow = HorizontalWrapMode.Wrap;
             message = HudStyle.Label(HudStyle.Box(root, "Message", bottom, new Vector2(0f, 112f), new Vector2(1400f, 26f)), 18, color: HudStyle.Muted);
@@ -164,8 +164,8 @@ namespace FourPillars.UI
         {
             title.text = $"{GameBalance.Current.Class(build.ClassId).Name}: {build.PointsLeft} de {TalentBuild.MaxPoints} puntos libres";
             for (int i = 0; i < treeTitles.Length; i++) treeTitles[i].text = $"{build.Talents.Trees[i]}  {build.PointsIn(i)}";
-            for (int i = 0; i < tabs.Length; i++) tabs[i].color = ClassIds[i] == build.ClassId ? HudStyle.Teal : HudStyle.Idle;
-            for (int i = 0; i < saved.Length; i++) saved[i].color = i == PlayerBuilds.CurrentIndex(build.ClassId) ? HudStyle.Teal : HudStyle.Idle;
+            for (int i = 0; i < tabs.Length; i++) tabs[i].Look = ClassIds[i] == build.ClassId ? ButtonLook.Selected : ButtonLook.Quiet;
+            for (int i = 0; i < saved.Length; i++) saved[i].Look = i == PlayerBuilds.CurrentIndex(build.ClassId) ? ButtonLook.Selected : ButtonLook.Quiet;
             playThis.SetActive(build.ClassId != playedClass && OnlineMatch.Current == null);
             foreach (Cell cell in cells) cell.Refresh(build);
         }
@@ -234,12 +234,12 @@ namespace FourPillars.UI
                 this.slot = slot;
                 this.talent = talent;
                 RectTransform root = HudStyle.Box(parent, talent.Id, new Vector2(0.5f, 1f), position, Vector2.one * IconSize);
-                border = HudStyle.Fill(root, HudStyle.Copper, clickable: true);
-                HudStyle.Fill(HudStyle.Stretch(root, "Back", 3f), HudStyle.Panel);
-                icon = HudStyle.Fill(HudStyle.Stretch(root, "Icon", 3f), Color.white);
+                HudStyle.Plate(root, HudStyle.Panel, clickable: true);
+                icon = HudStyle.Fill(HudStyle.Stretch(root, "Icon", 4f), Color.white);
+                border = HudStyle.Ring(root, HudStyle.Copper);
                 Text initials = HudStyle.Label(HudStyle.Stretch(root, "Initials"), 20);
                 HudStyle.ShowIcon(icon, initials, talent.Id, talent.Name);
-                rank = HudStyle.Label(HudStyle.Box(root, "Rank", new Vector2(1f, 0f), new Vector2(-18f, 13f), new Vector2(36f, 20f)), 16);
+                rank = HudStyle.Number(HudStyle.Box(root, "Rank", new Vector2(1f, 0f), new Vector2(-18f, 13f), new Vector2(36f, 20f)), 16);
                 TalentPointer pointer = root.gameObject.AddComponent<TalentPointer>();
                 pointer.Clicked = click;
                 pointer.Pointed = inside => tip(inside ? talent : null);

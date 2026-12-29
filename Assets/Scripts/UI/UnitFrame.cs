@@ -15,6 +15,7 @@ namespace FourPillars.UI
 
         private readonly RectTransform root;
         private readonly Text title, health, resource;
+        private readonly Image emblem;
         private readonly Bar recentBar, healthBar, shieldBar, resourceBar;
         private readonly CastBar cast;
         private readonly List<StateIcon> states = new List<StateIcon>();
@@ -25,19 +26,23 @@ namespace FourPillars.UI
         public UnitFrame(Transform parent, string name, Vector2 position, bool withCast)
         {
             root = HudStyle.Framed(parent, name, new Vector2(0.5f, 0f), position, new Vector2(300f, 70f));
-            title = HudStyle.Label(HudStyle.Box(root, "Name", new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(284f, 18f)), 16, TextAnchor.MiddleLeft);
+            title = HudStyle.Label(HudStyle.Box(root, "Name", new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(284f, 18f)), 17, TextAnchor.MiddleLeft);
 
             RectTransform healthBox = HudStyle.Box(root, "Health", new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(284f, 22f));
             HudStyle.Fill(healthBox, Color.black);
             recentBar = new Bar(healthBox, "Recent", HudStyle.Text);
             healthBar = new Bar(healthBox, "Current", HudStyle.Friend);
             shieldBar = new Bar(healthBox, "Shield", HudStyle.Shield);
-            health = HudStyle.Label(HudStyle.Stretch(healthBox, "Value"), 14);
+            health = HudStyle.Number(HudStyle.Stretch(healthBox, "Value"), 16);
 
             RectTransform resourceBox = HudStyle.Box(root, "Resource", new Vector2(0.5f, 1f), new Vector2(0f, -55f), new Vector2(284f, 14f));
             HudStyle.Fill(resourceBox, Color.black);
             resourceBar = new Bar(resourceBox, "Current", Color.white);
-            resource = HudStyle.Label(HudStyle.Stretch(resourceBox, "Value"), 11);
+            resource = HudStyle.Number(HudStyle.Stretch(resourceBox, "Value"), 12);
+
+            // On the outer side, away from the action bar.
+            float side = position.x < 0f ? 0f : 1f;
+            emblem = HudStyle.Picture(root, "Emblem", new Vector2(side, 0.5f), new Vector2(side > 0f ? 34f : -34f, 0f), Vector2.one * 88f, null);
 
             for (int i = 0; i < MaxStates; i++) states.Add(new StateIcon(root, i));
             if (withCast) cast = new CastBar(root, new Vector2(0.5f, 0f), new Vector2(0f, -16f), new Vector2(300f, 20f));
@@ -56,6 +61,8 @@ namespace FourPillars.UI
             if (shown != unit)
             {
                 shown = unit;
+                emblem.sprite = unit.Owner == null ? UiTheme.Current.EmblemOf(unit.Class.Id) : null;
+                emblem.enabled = emblem.sprite != null;
                 recent = lastHealth = current;
                 healthBar.Image.color = unit.Team == viewer.Team ? HudStyle.Friend : HudStyle.Enemy;
                 resourceBar.Image.color = HudStyle.ResourceColor(unit.Class.Id);
@@ -89,11 +96,11 @@ namespace FourPillars.UI
             public StateIcon(Transform parent, int index)
             {
                 root = HudStyle.Box(parent, "State " + (index + 1), new Vector2(0f, 1f), new Vector2(16f + index * 36f, 20f), new Vector2(32f, 32f));
-                border = HudStyle.Fill(root, Color.white);
-                HudStyle.Fill(HudStyle.Stretch(root, "Back", 2f), HudStyle.Panel);
-                icon = HudStyle.Fill(HudStyle.Stretch(root, "Icon", 2f), Color.white);
+                HudStyle.Plate(root, HudStyle.Panel);
+                icon = HudStyle.Fill(HudStyle.Stretch(root, "Icon", 4f), Color.white);
+                border = HudStyle.Ring(root, Color.white);
                 initials = HudStyle.Label(HudStyle.Stretch(root, "Initials"), 13, TextAnchor.UpperCenter);
-                time = HudStyle.Label(HudStyle.Stretch(root, "Time"), 13, TextAnchor.LowerCenter, HudStyle.Warning);
+                time = HudStyle.Number(HudStyle.Stretch(root, "Time"), 15, TextAnchor.LowerCenter, HudStyle.Warning);
             }
 
             public void Update(CombatWorld world, Effect effect)
@@ -122,7 +129,7 @@ namespace FourPillars.UI
         {
             root = HudStyle.Framed(parent, "Cast", anchor, position, size);
             bar = new Bar(HudStyle.Stretch(root, "Area", 2f), "Progress", HudStyle.Teal);
-            label = HudStyle.Label(HudStyle.Stretch(root, "Label"), 14);
+            label = HudStyle.Label(HudStyle.Stretch(root, "Label"), 15);
         }
 
         public void Update(CombatWorld world, CombatUnit unit)

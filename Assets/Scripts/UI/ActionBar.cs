@@ -11,7 +11,7 @@ namespace FourPillars.UI
     /// <summary>The 10 main slots, the 6 secondary ones and Break Free, with key, cost and cooldown.</summary>
     public sealed class ActionBar
     {
-        private const int MainSlots = 10;
+        public const int MainSlots = 10;
 
         private readonly List<Slot> slots = new List<Slot>();
         private readonly Slot breakFree;
@@ -46,7 +46,7 @@ namespace FourPillars.UI
         }
 
         private static string KeyName(InputAction action) =>
-            action.GetBindingDisplayString(InputBinding.DisplayStringOptions.DontIncludeInteractions).Replace("Shift+", "M ").Replace("Shift", "M");
+            HudText.KeyOf(action).Replace("Shift+", "M ").Replace("Shift", "M");
 
         private sealed class Slot
         {
@@ -57,20 +57,21 @@ namespace FourPillars.UI
             public Slot(Transform parent, Vector2 position, float size, string keyName, UnityEngine.Events.UnityAction use)
             {
                 RectTransform root = HudStyle.Box(parent, "Slot " + keyName, new Vector2(0.5f, 0f), position, Vector2.one * size);
-                border = HudStyle.Fill(root, HudStyle.Copper, clickable: use != null);
-                HudStyle.Fill(HudStyle.Stretch(root, "Back", 2f), HudStyle.Panel);
-                icon = HudStyle.Fill(HudStyle.Stretch(root, "Icon", 2f), Color.white);
+                HudStyle.Plate(root, HudStyle.Panel, clickable: use != null);
+                icon = HudStyle.Fill(HudStyle.Stretch(root, "Icon", 4f), Color.white);
                 icon.enabled = false;
                 initials = HudStyle.Label(HudStyle.Stretch(root, "Initials"), size > 50f ? 20 : 16);
-                shade = HudStyle.Fill(HudStyle.Stretch(root, "Cooldown", 2f), new Color(0f, 0f, 0f, 0.7f));
+                shade = HudStyle.Fill(HudStyle.Stretch(root, "Cooldown", 4f), new Color(0f, 0f, 0f, 0.7f));
+                shade.sprite = HudStyle.Square;
                 shade.type = Image.Type.Filled;
                 shade.fillMethod = Image.FillMethod.Radial360;
                 shade.fillOrigin = (int)Image.Origin360.Top;
                 shade.fillClockwise = false;
-                time = HudStyle.Label(HudStyle.Stretch(root, "Time"), size > 50f ? 26 : 20);
-                key = HudStyle.Label(HudStyle.Stretch(root, "Key", 4f), 12, TextAnchor.UpperLeft);
+                border = HudStyle.Ring(root, HudStyle.Copper);
+                time = HudStyle.Number(HudStyle.Stretch(root, "Time"), size > 50f ? 26 : 20);
+                key = HudStyle.Number(HudStyle.Stretch(root, "Key", 6f), 14, TextAnchor.UpperLeft);
                 key.text = keyName;
-                cost = HudStyle.Label(HudStyle.Stretch(root, "Cost", 4f), 12, TextAnchor.LowerRight, HudStyle.Muted);
+                cost = HudStyle.Number(HudStyle.Stretch(root, "Cost", 6f), 14, TextAnchor.LowerRight, HudStyle.Muted);
                 ShowCooldown(0f, 1f);
                 if (use == null) return;
                 Button button = root.gameObject.AddComponent<Button>();

@@ -1,3 +1,4 @@
+using System;
 using FourPillars.Combat;
 using FourPillars.Net;
 using UnityEngine;
@@ -11,40 +12,45 @@ namespace FourPillars.UI
         private const int CodeLength = 6;
 
         private readonly GameObject panel, choices, waiting;
-        private readonly Image hunter, rogue;
+        private readonly UiButton hunter, rogue;
         private readonly Text status, code;
         private readonly InputField typed;
+        private readonly Action<string> focus;
+        private readonly Action closed;
 
         private string classId = HunterKit.ClassId;
         private NetMatch room;
 
-        public OnlinePanel(Transform parent)
+        /// <param name="focus">Shows the chosen class behind the panel.</param>
+        /// <param name="closed">When the player goes back.</param>
+        public OnlinePanel(Transform parent, Action<string> focus, Action closed)
         {
+            this.focus = focus;
+            this.closed = closed;
             var top = new Vector2(0.5f, 1f);
-            RectTransform back = HudStyle.Stretch(parent, "Online");
-            HudStyle.Fill(back, HudStyle.Panel, clickable: true);
+            RectTransform back = MenuPage.Create(parent, "Online");
             panel = back.gameObject;
-            RectTransform box = HudStyle.Framed(back, "Room", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(620f, 500f));
-            HudStyle.Label(HudStyle.Box(box, "OnlineTitle", top, new Vector2(0f, -45f), new Vector2(560f, 44f)), 32).text = "Jugar online";
-            status = HudStyle.Label(HudStyle.Box(box, "OnlineStatus", top, new Vector2(0f, -385f), new Vector2(560f, 60f)), 18, color: HudStyle.Warning);
+            RectTransform box = HudStyle.Framed(back, "Room", MainMenu.Side, new Vector2(440f, -80f), new Vector2(680f, 620f));
+            HudStyle.Title(HudStyle.Box(box, "OnlineTitle", top, new Vector2(0f, -58f), new Vector2(600f, 44f)), 40).text = "Jugar online";
+            status = HudStyle.Label(HudStyle.Box(box, "OnlineStatus", top, new Vector2(0f, -474f), new Vector2(560f, 60f)), 20, color: HudStyle.Warning);
             status.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             RectTransform first = HudStyle.Stretch(box, "Choices");
             choices = first.gameObject;
-            var half = new Vector2(250f, 56f);
-            hunter = HudStyle.Button(first, "Cazador", top, new Vector2(-135f, -120f), half, () => Choose(HunterKit.ClassId));
-            rogue = HudStyle.Button(first, "Pícaro", top, new Vector2(135f, -120f), half, () => Choose(RogueKit.ClassId));
-            HudStyle.Button(first, "Crear partida", top, new Vector2(0f, -205f), new Vector2(520f, 56f), Create);
-            HudStyle.Label(HudStyle.Box(first, "Or", top, new Vector2(0f, -258f), new Vector2(520f, 30f)), 18, color: HudStyle.Muted).text = "o escribí el código de tu rival";
-            typed = CodeField(first, top, new Vector2(-135f, -310f), half);
-            HudStyle.Button(first, "Entrar", top, new Vector2(135f, -310f), half, Join);
+            var half = new Vector2(280f, 70f);
+            hunter = ClassButton(first, "Cazador", HunterKit.ClassId, -148f);
+            rogue = ClassButton(first, "Pícaro", RogueKit.ClassId, 148f);
+            HudStyle.Button(first, "Crear partida", top, new Vector2(0f, -258f), new Vector2(576f, 78f), Create);
+            HudStyle.Label(HudStyle.Box(first, "Or", top, new Vector2(0f, -326f), new Vector2(520f, 30f)), 20, color: HudStyle.Muted).text = "o escribí el código de tu rival";
+            typed = CodeField(first, top, new Vector2(-148f, -396f), new Vector2(270f, 62f));
+            HudStyle.Button(first, "Entrar", top, new Vector2(148f, -396f), half, Join);
 
             RectTransform second = HudStyle.Stretch(box, "Waiting");
             waiting = second.gameObject;
-            code = HudStyle.Label(HudStyle.Box(second, "Code", top, new Vector2(0f, -180f), new Vector2(560f, 90f)), 72);
-            HudStyle.Button(second, "Copiar código", top, new Vector2(0f, -280f), half, () => GUIUtility.systemCopyBuffer = code.text);
+            code = HudStyle.Number(HudStyle.Box(second, "Code", top, new Vector2(0f, -230f), new Vector2(560f, 110f)), 100);
+            HudStyle.Button(second, "Copiar código", top, new Vector2(0f, -360f), new Vector2(340f, 70f), () => GUIUtility.systemCopyBuffer = code.text);
 
-            HudStyle.Button(box, "Volver", top, new Vector2(0f, -455f), half, Back);
+            HudStyle.Button(box, "Volver", top, new Vector2(0f, -555f), new Vector2(260f, 64f), Back).Look = ButtonLook.Quiet;
             Choose(classId);
             Show(connecting: false);
             panel.SetActive(false);
@@ -54,13 +60,26 @@ namespace FourPillars.UI
         {
             panel.SetActive(true);
             status.text = message ?? "";
+            focus(classId);
+        }
+
+        private UiButton ClassButton(Transform parent, string name, string id, float x)
+        {
+            UiButton button = HudStyle.Button(parent, name, new Vector2(0.5f, 1f), new Vector2(x, -150f), new Vector2(280f, 90f), () =>
+            {
+                Choose(id);
+                focus(id);
+            });
+            HudStyle.Picture(button.transform, "Emblem", MainMenu.Side, new Vector2(66f, 0f), Vector2.one * 76f, UiTheme.Current.EmblemOf(id));
+            ((RectTransform)button.transform.Find("Label")).offsetMin = new Vector2(80f, 0f);
+            return button;
         }
 
         private void Choose(string id)
         {
             classId = id;
-            hunter.color = id == HunterKit.ClassId ? HudStyle.Copper : HudStyle.Idle;
-            rogue.color = id == RogueKit.ClassId ? HudStyle.Copper : HudStyle.Idle;
+            hunter.Look = id == HunterKit.ClassId ? ButtonLook.Selected : ButtonLook.Quiet;
+            rogue.Look = id == RogueKit.ClassId ? ButtonLook.Selected : ButtonLook.Quiet;
         }
 
         private async void Create()
@@ -101,7 +120,11 @@ namespace FourPillars.UI
 
         private void Back()
         {
-            if (room == null) panel.SetActive(false);
+            if (room == null)
+            {
+                panel.SetActive(false);
+                closed();
+            }
             else room.Leave();
             room = null;
             Show(connecting: false);
@@ -118,8 +141,9 @@ namespace FourPillars.UI
         private static InputField CodeField(Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
         {
             RectTransform box = HudStyle.Box(parent, "CodeField", anchor, position, size);
-            Image back = HudStyle.Fill(box, HudStyle.Idle, clickable: true);
-            Text text = HudStyle.Label(HudStyle.Stretch(box, "Typed", 6f), 28);
+            Image back = HudStyle.Plate(box, HudStyle.Idle, clickable: true);
+            HudStyle.Ring(box, HudStyle.Copper);
+            Text text = HudStyle.Number(HudStyle.Stretch(box, "Typed", 6f), 34);
             text.supportRichText = false;
             Text hint = HudStyle.Label(HudStyle.Stretch(box, "Hint", 6f), 20, color: HudStyle.Muted);
             hint.text = "Código";
