@@ -274,8 +274,12 @@ namespace FourPillars.Combat
             CombatUnit target = unit.Target;
             if (Truce || !unit.CanAct || unit.Has(ControlCategory.Disarm) || unit.IsStealthed || !CanTarget(unit, target)) return false;
             if (target.Has(ControlCategory.Incapacitate) || target.Has(ControlCategory.Disorient)) return false;
-            return Vector3.Distance(unit.Position, target.Position) <= unit.AttackRange + RangeTolerance && HasLineOfSight(unit, target);
+            return InAttackRange(unit, target);
         }
+
+        /// <summary>Near enough for its automatic attacks, and in sight.</summary>
+        public bool InAttackRange(CombatUnit unit, CombatUnit target) =>
+            Vector3.Distance(unit.Position, target.Position) <= unit.AttackRange + RangeTolerance && HasLineOfSight(unit, target);
 
         private void CancelCastIfControlled(CombatUnit unit, Effect effect)
         {

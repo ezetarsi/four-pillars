@@ -25,8 +25,7 @@ namespace FourPillars.Presentation
             CombatUnit me = match.Player.Fighter.Unit;
             Vector3 point = match.Player.AimPoint;
             float radius = me.Number(aiming, BalanceKeys.Radius);
-            CastResult answer = match.World.CanUse(me, aiming, point: point);
-            bool blocked = answer == CastResult.OutOfRange || answer == CastResult.NoLineOfSight;
+            bool blocked = !match.Player.CanAimThere;
             circle.Tint(blocked ? blockedColor : color, blocked ? blockedAccent : accent);
             circle.Show(point, radius > 0f ? radius : HunterKit.FrostTrapRadius);
         }

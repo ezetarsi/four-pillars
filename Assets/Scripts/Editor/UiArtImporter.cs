@@ -6,10 +6,10 @@ using UnityEngine;
 
 namespace FourPillars.EditorTools
 {
-    /// <summary>A picture dropped in Assets/Art/UI becomes a sprite, with the borders of the pieces that stretch.</summary>
+    /// <summary>A picture dropped in Assets/Art/UI becomes a sprite, with the borders of the pieces that stretch. Those in Cursors become cursors.</summary>
     public sealed class UiArtImporter : AssetPostprocessor
     {
-        private const string Folder = "Assets/Art/UI/";
+        private const string Folder = "Assets/Art/UI/", Cursors = Folder + "Cursors/";
 
         /// <summary>Left, bottom, right and top, in pixels of the file.</summary>
         private static readonly Dictionary<string, Vector4> Borders = new Dictionary<string, Vector4>
@@ -27,6 +27,12 @@ namespace FourPillars.EditorTools
             if (!assetPath.StartsWith(Folder, StringComparison.Ordinal) || !assetImporter.importSettingsMissing) return;
             string name = Path.GetFileNameWithoutExtension(assetPath);
             var importer = (TextureImporter)assetImporter;
+            if (assetPath.StartsWith(Cursors, StringComparison.Ordinal))
+            {
+                importer.textureType = TextureImporterType.Cursor;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                return;
+            }
             var settings = new TextureImporterSettings();
             importer.ReadTextureSettings(settings);
             settings.textureType = TextureImporterType.Sprite;

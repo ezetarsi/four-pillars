@@ -33,6 +33,12 @@ namespace FourPillars.Match
         /// <summary>Where it would land.</summary>
         public Vector3 AimPoint { get; private set; }
 
+        /// <summary>Whether it can go there: near enough and in sight.</summary>
+        public bool CanAimThere => Aiming != null
+            && !(runner.World.CanUse(Fighter.Unit, Aiming, point: AimPoint) is CastResult.OutOfRange or CastResult.NoLineOfSight);
+        /// <summary>The enemy a click would pick now, or null.</summary>
+        public CombatUnit Pointed => Mouse.current == null || leftPress.IsDrag || rightPress.IsHeld ? null : UnitUnder(Mouse.current.position.ReadValue());
+
         /// <summary>Answer to each ability the player asks for.</summary>
         public event Action<AbilityDefinition, CastResult> Used;
 

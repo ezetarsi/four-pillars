@@ -135,6 +135,41 @@ namespace FourPillars.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheCursorTellsWhatIsUnderIt()
+        {
+            rival.Position = unit.Position + unit.Forward * 8f;
+            yield return new WaitForSeconds(0.2f);
+            yield return Send(EmptySpot);
+            Assert.That(GameCursor.Kind, Is.EqualTo(CursorKind.Point));
+            yield return Send(OnScreen(rival));
+            Assert.That(GameCursor.Kind, Is.EqualTo(CursorKind.Attack));
+            yield return Send(Slot(1));
+            Assert.That(GameCursor.Kind, Is.EqualTo(CursorKind.Point));
+
+            // The same enemy, too far for a short weapon.
+            match.World.ApplyEffect(unit, unit, new Effect("test-short", 30f) { RangeBonus = 4f - unit.AttackRange });
+            yield return Send(OnScreen(rival));
+            Assert.That(GameCursor.Kind, Is.EqualTo(CursorKind.AttackFar));
+
+            AbilityDefinition trap = unit.Abilities.First(a => a.Target == TargetKind.Ground);
+            player.UseSlot(SlotOf(trap.Id));
+            yield return Send(Camera.main.WorldToScreenPoint(unit.Position + unit.Forward * 3f));
+            Assert.That(GameCursor.Kind, Is.EqualTo(CursorKind.Aim));
+            yield return Send(Camera.main.WorldToScreenPoint(unit.Position + unit.Forward * (unit.RangeOf(trap) + 6f)));
+            Assert.That(GameCursor.Kind, Is.EqualTo(CursorKind.AimFar));
+        }
+
+        [Test]
+        public void EveryCursorHasItsSizes()
+        {
+            foreach (CursorKind kind in System.Enum.GetValues(typeof(CursorKind)))
+                Assert.That(UiTheme.Current.CursorOf(kind).Select(t => t.width), Is.EqualTo(new[] { 32, 48, 64, 96 }), kind.ToString());
+            Texture2D[] sizes = UiTheme.Current.CursorOf(CursorKind.Point);
+            Assert.That(GameCursor.BestFor(sizes, 48f).width, Is.EqualTo(48));
+            Assert.That(GameCursor.BestFor(sizes, 200f).width, Is.EqualTo(96));
+        }
+
+        [UnityTest]
         public IEnumerator OnlyADragOnTheArenaMovesTheCamera()
         {
             Quaternion before = Camera.main.transform.rotation;
