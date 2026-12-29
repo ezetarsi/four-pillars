@@ -151,6 +151,7 @@ namespace FourPillars.Tests
         {
             CombatUnit other = world.AddUnit("Other", RogueKit.ClassId, 2);
             other.Position = new Vector3(0f, 0f, 2f);
+            other.Forward = Vector3.back;
             Learn(RogueKit.Riposte);
             Use(RogueKit.Riposte);
             world.Use(other, other.Ability(RogueKit.BlindKnuckle), rogue);
@@ -291,6 +292,7 @@ namespace FourPillars.Tests
             Assert.That(CombatWorld.CanTarget(enemy, rogue), Is.True);
             // An attack shows it only for a moment.
             Run(world.GlobalCooldownLeft(rogue) + Step);
+            rogue.Forward = Vector3.back;
             Assert.That(Use(RogueKit.Stab), Is.EqualTo(CastResult.Started));
             Assert.That(rogue.IsStealthed, Is.False);
             Run(0.4f);

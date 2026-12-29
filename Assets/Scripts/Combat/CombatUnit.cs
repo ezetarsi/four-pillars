@@ -89,8 +89,10 @@ namespace FourPillars.Combat
         public float NetTime = float.MinValue;
 
         public CombatUnit Target;
-        /// <summary>Turn to the target by itself when using an ability or attacking.</summary>
-        public bool AutoFace = true;
+        /// <summary>Turns to the target by itself when attacking. Only summons: a fighter has to be looking at it.</summary>
+        public bool AutoFace;
+        /// <summary>Extra degrees to each side when it attacks, for one moved by another PC: here its place is a moment old.</summary>
+        public float FrontSlack;
 
         public float MaxHealth => baseHealth * (1f + HealthBonus);
         public float Health { get; internal set; }
@@ -157,6 +159,7 @@ namespace FourPillars.Combat
             Name = name;
             Class = owner.Class;
             Owner = owner;
+            AutoFace = true;
             Team = owner.Team;
             stats = owner.stats;
             diminishing = new DiminishingReturns(balance);

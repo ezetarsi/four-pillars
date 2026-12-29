@@ -382,7 +382,6 @@ namespace FourPillars.Net
         {
             // Another match is already on its way.
             if (setup == null) return CastResult.NotAllowed;
-            if (ability.Target == TargetKind.Enemy && target != null) CombatWorld.FaceTarget(Me, target);
             CastResult result = World.CanUse(Me, ability, target, point);
             // A wait is for the host to decide: it may keep it for a moment later.
             if (result != CastResult.Started && result != CastResult.GlobalCooldown && result != CastResult.Busy) return result;

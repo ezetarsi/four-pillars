@@ -16,6 +16,8 @@ namespace FourPillars.Match
     {
         private const float Gravity = 20f;
         private const float WanderChange = 0.8f;
+        // Degrees per second of whatever does not turn with the mouse or the keys.
+        private const float TurnSpeed = 360f;
         private const float FallLimit = -10f;
         private const float RemoteSnapDistance = 4f;
         // One moved by another PC is in the air if it went up or down this fast a moment ago.
@@ -88,13 +90,22 @@ namespace FourPillars.Match
             MoveInput = Vector2.zero;
         }
 
-        /// <summary>Turns to a point and walks to it, for whatever the machine controls.</summary>
-        public void WalkTowards(Vector3 point)
+        /// <summary>Walks to a point, for whatever the machine controls. Meanwhile it turns to it, or to what it has to look at.</summary>
+        public void WalkTowards(Vector3 point, Vector3? look = null)
         {
             Vector3 direction = Vector3.ProjectOnPlane(point - Unit.Position, Vector3.up);
             bool walk = Unit.CanMove && direction.sqrMagnitude > 0.0001f;
-            MoveInput = walk ? Vector2.up : Vector2.zero;
-            if (walk) Unit.Forward = direction.normalized;
+            if (walk || look != null) TurnTowards(look ?? point);
+            Vector3 local = Quaternion.Inverse(Quaternion.LookRotation(Unit.Forward)) * direction.normalized;
+            MoveInput = walk ? new Vector2(local.x, local.z) : Vector2.zero;
+        }
+
+        /// <summary>Turns to a point little by little, for whatever the machine controls. Call it every frame.</summary>
+        public void TurnTowards(Vector3 point)
+        {
+            Vector3 direction = Vector3.ProjectOnPlane(point - Unit.Position, Vector3.up);
+            if (!Unit.CanAct || direction.sqrMagnitude < 0.0001f) return;
+            Yaw = Mathf.MoveTowardsAngle(Yaw, Quaternion.LookRotation(direction).eulerAngles.y, TurnSpeed * Time.deltaTime);
         }
 
         public void Jump() => jumpAskedAt = Time.time;
@@ -215,7 +226,7 @@ namespace FourPillars.Match
                 nextWander = Time.time + WanderChange;
                 wanderYaw = UnityEngine.Random.Range(0f, 360f);
             }
-            Yaw = wanderYaw;
+            Yaw = Mathf.MoveTowardsAngle(Yaw, wanderYaw, TurnSpeed * Time.deltaTime);
             return Unit.Forward * world.MoveSpeed(Unit);
         }
 

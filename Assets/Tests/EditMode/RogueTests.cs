@@ -111,6 +111,8 @@ namespace FourPillars.Tests
         public void CurtainGoesBehindTheTargetAndKeepsStealth()
         {
             enemy.Position = new Vector3(0f, 0f, 20f);
+            // It does not need to look at it.
+            rogue.Forward = Vector3.back;
             Use(RogueKit.Stealth);
             Assert.That(Use(RogueKit.BehindTheCurtain), Is.EqualTo(CastResult.Started));
             Assert.That(rogue.Position.z, Is.EqualTo(20f + RogueKit.BehindDistance).Within(0.01f));
