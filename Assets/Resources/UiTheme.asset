@@ -26,3 +26,28 @@ MonoBehaviour:
   SelectedButton: {fileID: 21300000, guid: 5b5a7ef27450d7b4f8f3714e2c92585a, type: 3}
   HunterEmblem: {fileID: 21300000, guid: 8ce4342a1704fa74b8e997ff5fc17ea4, type: 3}
   RogueEmblem: {fileID: 21300000, guid: 129effbdccc0a5f429fdd63cf080fca7, type: 3}
+  PointCursor:
+  - {fileID: 2800000, guid: eee246179c7dd714d8f275ecf8b8d693, type: 3}
+  - {fileID: 2800000, guid: 6b4d73ffb21987a4588766826beea36d, type: 3}
+  - {fileID: 2800000, guid: 5facdb3dfe3b4b842870bc751a4629c1, type: 3}
+  - {fileID: 2800000, guid: 79a9b8e4e0a21fa41ae6829d3db19fb8, type: 3}
+  AttackCursor:
+  - {fileID: 2800000, guid: ff6e860629143f4458062c4222759a57, type: 3}
+  - {fileID: 2800000, guid: 7e27eceb9e3ed8540ab9dea888de954e, type: 3}
+  - {fileID: 2800000, guid: 1bff3b5d429e9c449bae4a82dc95029c, type: 3}
+  - {fileID: 2800000, guid: 71e071af09c8e9a46962f89570b39a10, type: 3}
+  AttackFarCursor:
+  - {fileID: 2800000, guid: d8cf27f9e8815014f923b3a561336948, type: 3}
+  - {fileID: 2800000, guid: ec59ea9d352a2b54c8162dbd7ded7609, type: 3}
+  - {fileID: 2800000, guid: 9a7e581f388d2fc4d9159457cbb49e45, type: 3}
+  - {fileID: 2800000, guid: 9a7d6a01d88d90a41860f58e36888c75, type: 3}
+  AimCursor:
+  - {fileID: 2800000, guid: ad230135b48bab74a81957e3a4c1f985, type: 3}
+  - {fileID: 2800000, guid: a80565aacdfa90b45b8c866f865cbc86, type: 3}
+  - {fileID: 2800000, guid: 771f8bd01cb0d49468efdd35b5db7038, type: 3}
+  - {fileID: 2800000, guid: 0e4ddb68a49cdeb41bd7bf110ac8fffc, type: 3}
+  AimFarCursor:
+  - {fileID: 2800000, guid: ae837cd29908bfc42b9377a9d48a1910, type: 3}
+  - {fileID: 2800000, guid: e5250475d8306634287b3bb4385ab1d7, type: 3}
+  - {fileID: 2800000, guid: 74f53be8d0fdd294ba907ccdd0031c6f, type: 3}
+  - {fileID: 2800000, guid: 295cb0d0dacae1e44bfd6901b0fce708, type: 3}

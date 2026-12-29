@@ -39,7 +39,11 @@ namespace FourPillars.UI
             if (match.Player != null && player == null) Bind(match.Player);
         }
 
-        private void OnDisable() => match.PlayerSpawned -= Bind;
+        private void OnDisable()
+        {
+            match.PlayerSpawned -= Bind;
+            GameCursor.Kind = CursorKind.Point;
+        }
 
         private void OnDestroy()
         {
@@ -111,6 +115,14 @@ namespace FourPillars.UI
             messageUntil = Time.time + MessageSeconds;
         }
 
+        private CursorKind UnderTheMouse(CombatWorld world, CombatUnit unit)
+        {
+            if (MousePress.IsOverInterface || hand.Held != null) return CursorKind.Point;
+            if (player.Aiming != null) return player.CanAimThere ? CursorKind.Aim : CursorKind.AimFar;
+            CombatUnit enemy = player.Pointed;
+            return enemy == null ? CursorKind.Point : world.InAttackRange(unit, enemy) ? CursorKind.Attack : CursorKind.AttackFar;
+        }
+
         // After the camera, so what follows a unit does not lag behind it.
         private void LateUpdate()
         {
@@ -131,6 +143,7 @@ namespace FourPillars.UI
             alerts.Update(world);
             hand.Update();
             tip.Update();
+            GameCursor.Kind = UnderTheMouse(world, unit);
             for (int i = 0; i < comboPoints.Length; i++) comboPoints[i].color = i < unit.ComboPoints ? HudStyle.ComboPoint : Color.black;
 
             // Attacks stop by themselves with the back turned. Someone who runs away already knows.

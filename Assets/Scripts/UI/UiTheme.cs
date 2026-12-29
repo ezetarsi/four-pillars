@@ -33,10 +33,26 @@ namespace FourPillars.UI
         public Sprite HunterEmblem;
         public Sprite RogueEmblem;
 
+        [Header("Cursors, each one in all its sizes")]
+        public Texture2D[] PointCursor;
+        public Texture2D[] AttackCursor;
+        public Texture2D[] AttackFarCursor;
+        public Texture2D[] AimCursor;
+        public Texture2D[] AimFarCursor;
+
         private static UiTheme current;
 
         public static UiTheme Current => current != null ? current : current = Resources.Load<UiTheme>(ResourceName);
 
         public Sprite EmblemOf(string classId) => classId == HunterKit.ClassId ? HunterEmblem : classId == RogueKit.ClassId ? RogueEmblem : null;
+
+        public Texture2D[] CursorOf(CursorKind kind) => kind switch
+        {
+            CursorKind.Attack => AttackCursor,
+            CursorKind.AttackFar => AttackFarCursor,
+            CursorKind.Aim => AimCursor,
+            CursorKind.AimFar => AimFarCursor,
+            _ => PointCursor,
+        };
     }
 }
