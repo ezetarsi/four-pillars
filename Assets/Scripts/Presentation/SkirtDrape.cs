@@ -4,9 +4,9 @@ using UnityEngine;
 namespace FourPillars.Presentation
 {
     /// <summary>
-    /// The shape of a skirt over the legs. Each chain of bones opens and closes in its own vertical plane, around the hips.
+    /// The shape of a skirt over the legs, or of a cape over the back. Each chain of bones opens and closes in its own vertical plane, around the bone it hangs from.
     /// The least it has to open comes from laying the cloth over the legs, so a leg never goes through it. On top of that, a spring gives it weight.
-    /// Works in the space of the hips at rest: Y up and the origin in the hips.
+    /// Works in the space of that bone at rest, the hips for a skirt: Y up and the origin in the bone.
     /// </summary>
     internal sealed class SkirtDrape
     {
@@ -79,9 +79,12 @@ namespace FourPillars.Presentation
                 shortness[i] = Mathf.InverseLerp(LongPanel, ShortPanel, left);
             }
             // Where the cloth already touches a leg at rest, that is how it has to look.
-            LayOver(legsAtRest);
-            for (int i = 0; i < chains; i++)
-                for (int j = 0; j < joints; j++) restExcess[i, j] = Mathf.Max(0f, need[i, j] - rest[i, j]);
+            // Bone by bone: what the next one needs is only right once the ones above it are back at rest.
+            for (int j = 0; j < joints; j++)
+            {
+                LayOver(legsAtRest);
+                for (int i = 0; i < chains; i++) restExcess[i, j] = Mathf.Max(0f, need[i, j] - rest[i, j]);
+            }
         }
 
         /// <summary>From down to out of the body, in the plane of a chain.</summary>

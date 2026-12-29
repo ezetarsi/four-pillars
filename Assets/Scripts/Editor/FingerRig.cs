@@ -15,11 +15,13 @@ namespace FourPillars.EditorTools
         private const string Folder = "Assets/Art/Characters/";
         private const int BonesPerFinger = 3;
         // How much a finger has to stand out, against the length of the hand. Claws and tufts of fur stand out less.
-        private const float MinLength = 0.13f;
+        private const float MinLength = 0.045f;
+        // Where the skin between the fingers is, from the skin of the thumb (0) to the tip (1). Over the limit, two fingers of the model are stuck together.
+        private const float WebAt = 0.52f, StuckFrom = 0.7f;
         // Where the joints are, from the skin between the fingers (0) to the tip (1). The knuckle is before that skin.
         private static readonly float[] Joints = { -0.12f, 0.36f, 0.68f };
 
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         private void OnPostprocessModel(GameObject root)
         {
@@ -172,6 +174,7 @@ namespace FourPillars.EditorTools
             float[] far = Distances(at, near, Enumerable.Range(0, at.Count).Where(i => at[i].y < low + length * 0.15f));
             List<(int tip, float web, List<int> points)> found = Peaks(far, near, length * MinLength);
             if (found.Count < 2) return null;
+            Unstick(found, at, far);
 
             var fingers = new List<Finger>();
             foreach ((int tip, float web, List<int> own) in found)
@@ -269,6 +272,43 @@ namespace FourPillars.EditorTools
                 members[keeps].Add(i);
             }
             return found;
+        }
+
+        /// <summary>Gives each finger its part down to the knuckles, when the model joins it to the next one halfway.</summary>
+        private static void Unstick(List<(int tip, float web, List<int> points)> found, List<Vector3> at, float[] far)
+        {
+            (int tip, float web, List<int> points) thumb = found.OrderBy(f => f.web).ThenBy(f => far[f.tip]).First();
+            float Height(int tip, float part) => Mathf.Lerp(thumb.web, far[tip], part);
+            int[] stuck = Enumerable.Range(0, found.Count).Where(k => found[k].tip != thumb.tip && found[k].web > Height(found[k].tip, StuckFrom)).ToArray();
+            if (stuck.Length < 2) return;
+
+            float lowest = stuck.Min(k => Height(found[k].tip, WebAt));
+            var taken = new HashSet<int>(found.Where((f, k) => !stuck.Contains(k)).SelectMany(f => f.points));
+            int[] free = Enumerable.Range(0, at.Count).Where(i => far[i] >= lowest && !taken.Contains(i)).ToArray();
+            Vector3 Middle(IEnumerable<int> of) => of.Aggregate(Vector3.zero, (sum, i) => sum + at[i]) / of.Count();
+            Vector3[] centers = stuck.Select(k => Middle(found[k].points)).ToArray();
+            Vector3 up = (Middle(free.OrderByDescending(i => far[i]).Take(free.Length / 2)) - Middle(free.OrderBy(i => far[i]).Take(free.Length / 2))).normalized;
+            Vector3[] directions = stuck.Select(_ => up).ToArray();
+            // Each point goes to the closest finger, and each finger is the line through its points, until nothing changes.
+            var owner = new int[free.Length];
+            for (int pass = 0; pass < 12; pass++)
+            {
+                for (int i = 0; i < free.Length; i++)
+                    owner[i] = Enumerable.Range(0, stuck.Length).OrderBy(k => Vector3.Cross(at[free[i]] - centers[k], directions[k]).sqrMagnitude).First();
+                for (int k = 0; k < stuck.Length; k++)
+                {
+                    int[] own = free.Where((_, i) => owner[i] == k).OrderBy(i => far[i]).ToArray();
+                    if (own.Length < 8) continue;
+                    centers[k] = Middle(own);
+                    directions[k] = (Middle(own.Skip(own.Length / 2)) - Middle(own.Take(own.Length / 2))).normalized;
+                }
+            }
+            for (int k = 0; k < stuck.Length; k++)
+            {
+                int tip = found[stuck[k]].tip;
+                float web = Height(tip, WebAt);
+                found[stuck[k]] = (tip, web, free.Where((p, i) => owner[i] == k && far[p] >= web).ToList());
+            }
         }
 
         private static IEnumerable<(int bone, float weight)> Pairs(BoneWeight w)
