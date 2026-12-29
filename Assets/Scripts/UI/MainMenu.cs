@@ -23,6 +23,9 @@ namespace FourPillars.UI
 
         private MenuBackdrop backdrop;
         private GameObject home, practice;
+        private UiButton againstMachine, withDummies;
+        private Text practiceNote;
+        private bool training;
         private OnlinePanel online;
         private OptionsPanel options;
         private Image curtain;
@@ -54,10 +57,14 @@ namespace FourPillars.UI
 
             RectTransform second = MenuPage.Create(root, "Practice");
             practice = second.gameObject;
-            HudStyle.Title(HudStyle.Box(second, "Choose", Side, new Vector2(380f, 220f), new Vector2(560f, 50f)), 40).text = "Elegí tu personaje";
-            Card(second, HunterKit.ClassId, RogueKit.ClassId, "Cazador", "Arco, trampas y un sabueso\nque pelea con vos", 100f);
-            Card(second, RogueKit.ClassId, HunterKit.ClassId, "Pícaro", "Dagas, sigilo y golpes\npor la espalda", -80f);
-            HudStyle.Button(second, "Volver", Side, new Vector2(380f, -230f), new Vector2(280f, 70f), Home).Look = ButtonLook.Quiet;
+            HudStyle.Title(HudStyle.Box(second, "Choose", Side, new Vector2(380f, 290f), new Vector2(560f, 50f)), 40).text = "Elegí tu personaje";
+            againstMachine = HudStyle.Button(second, "Contra la máquina", Side, new Vector2(235f, 215f), new Vector2(284f, 62f), () => Train(false));
+            withDummies = HudStyle.Button(second, "Campo de práctica", Side, new Vector2(527f, 215f), new Vector2(284f, 62f), () => Train(true));
+            practiceNote = HudStyle.Label(HudStyle.Box(second, "Note", Side, new Vector2(380f, 160f), new Vector2(580f, 30f)), 20, color: HudStyle.Muted);
+            Train(false);
+            Card(second, HunterKit.ClassId, RogueKit.ClassId, "Cazador", "Arco, trampas y un sabueso\nque pelea con vos", 50f);
+            Card(second, RogueKit.ClassId, HunterKit.ClassId, "Pícaro", "Dagas, sigilo y golpes\npor la espalda", -130f);
+            HudStyle.Button(second, "Volver", Side, new Vector2(380f, -270f), new Vector2(280f, 70f), Home).Look = ButtonLook.Quiet;
 
             online = new OnlinePanel(root, backdrop.Focus, Home);
             options = OptionsPanel.Create(root, Home);
@@ -78,7 +85,11 @@ namespace FourPillars.UI
 
         private void Card(Transform parent, string classId, string rivalId, string name, string about, float y)
         {
-            UiButton card = HudStyle.Button(parent, "Practicar con " + name, Side, new Vector2(380f, y), new Vector2(580f, 160f), () => PracticeSetup.Play(classId, rivalId));
+            UiButton card = HudStyle.Button(parent, "Practicar con " + name, Side, new Vector2(380f, y), new Vector2(580f, 160f), () =>
+            {
+                if (training) PracticeSetup.Train(classId, rivalId);
+                else PracticeSetup.Play(classId, rivalId);
+            });
             card.Look = ButtonLook.Quiet;
             card.Pointed += inside => backdrop.Focus(inside ? classId : null);
             Transform root = card.transform;
@@ -88,6 +99,14 @@ namespace FourPillars.UI
             title.alignment = TextAnchor.MiddleLeft;
             title.rectTransform.offsetMin = new Vector2(200f, 54f);
             HudStyle.Label(HudStyle.Box(root, "About", Side, new Vector2(370f, -24f), new Vector2(340f, 60f)), 21, TextAnchor.MiddleLeft, HudStyle.Muted).text = about;
+        }
+
+        private void Train(bool dummies)
+        {
+            training = dummies;
+            againstMachine.Look = dummies ? ButtonLook.Quiet : ButtonLook.Selected;
+            withDummies.Look = dummies ? ButtonLook.Selected : ButtonLook.Quiet;
+            practiceNote.text = dummies ? "Muñecos solos y en grupo, sin reloj ni rival" : "Una serie al mejor de tres";
         }
 
         private void Show(GameObject page)

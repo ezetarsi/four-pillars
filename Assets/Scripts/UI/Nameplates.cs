@@ -26,6 +26,14 @@ namespace FourPillars.UI
             }
         }
 
+        /// <summary>The unit whose bar is on that place of the screen, or null.</summary>
+        public CombatUnit UnitAt(Vector2 point)
+        {
+            foreach (KeyValuePair<CombatUnit, Plate> plate in plates)
+                if (plate.Value.Contains(point)) return plate.Key;
+            return null;
+        }
+
         private sealed class Plate
         {
             private readonly RectTransform box;
@@ -38,6 +46,10 @@ namespace FourPillars.UI
                 health = new Bar(HudStyle.Stretch(box, "Health", 2f), "Current", friendly ? HudStyle.Friend : HudStyle.Enemy);
                 cast = new CastBar(box, new Vector2(0.5f, 0f), new Vector2(0f, -10f), new Vector2(150f, 16f));
             }
+
+            // The bar is thin, so a bit around it also counts.
+            public bool Contains(Vector2 point) => box.gameObject.activeSelf
+                && RectTransformUtility.RectangleContainsScreenPoint(box, point, null, new Vector4(-6f, -14f, -6f, -14f));
 
             public void Update(CombatWorld world, CombatUnit unit, bool visible, Vector2 point)
             {

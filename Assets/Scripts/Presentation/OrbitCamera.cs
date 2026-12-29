@@ -7,6 +7,7 @@ namespace FourPillars.Presentation
     /// <summary>
     /// Third person camera. Right drag turns the character with it, left drag only the camera,
     /// and the wheel moves it closer or away. It reads the mouse before anyone moves and places itself after.
+    /// A press on the interface, or a left click that does not move, leaves the cursor alone.
     /// </summary>
     [RequireComponent(typeof(Camera)), DefaultExecutionOrder(-20)]
     public sealed class OrbitCamera : MonoBehaviour
@@ -24,6 +25,7 @@ namespace FourPillars.Presentation
         private float yawOffset, pitch = 20f, distance = 9f, wantedDistance = 9f, freeDistance = 9f;
         private Vector2 cursor;
         private bool dragging;
+        private readonly MousePress leftPress = new MousePress(), rightPress = new MousePress();
 
         private void OnEnable()
         {
@@ -66,8 +68,10 @@ namespace FourPillars.Presentation
         {
             Mouse mouse = Mouse.current;
             if (mouse == null) return;
-            bool left = mouse.leftButton.isPressed, right = mouse.rightButton.isPressed;
-            if ((left || right) != dragging) SetDragging(left || right);
+            leftPress.Read(mouse, mouse.leftButton);
+            rightPress.Read(mouse, mouse.rightButton);
+            bool right = rightPress.IsHeld, drag = right || leftPress.IsDrag;
+            if (drag != dragging) SetDragging(drag);
 
             if (dragging)
             {
@@ -88,7 +92,7 @@ namespace FourPillars.Presentation
             }
 
             float wheel = mouse.scroll.ReadValue().y;
-            if (wheel != 0f) wantedDistance = Mathf.Clamp(wantedDistance - Mathf.Sign(wheel) * metersPerNotch, MinDistance, MaxDistance);
+            if (wheel != 0f && !MousePress.IsOverInterface) wantedDistance = Mathf.Clamp(wantedDistance - Mathf.Sign(wheel) * metersPerNotch, MinDistance, MaxDistance);
         }
 
         /// <summary>The cursor hides while dragging and comes back to where it was.</summary>

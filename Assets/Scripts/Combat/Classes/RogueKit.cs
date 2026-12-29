@@ -50,19 +50,21 @@ namespace FourPillars.Combat
             AbilityDefinition stab = New(Stab);
             stab.School = School.Physical;
             stab.WeaponAttack = true;
+            stab.HitModifiers = (rogue, fromStealth) => !fromStealth ? default : new DamageModifiers
+            {
+                Bonus = StabStealthBonus,
+                ConditionalTalentBonus = rogue.Talent(RogueTalents.SurpriseBlow) / 100f
+            };
             stab.Resolve = use =>
             {
-                use.Hit(modifiers: !use.FromStealth ? default : new DamageModifiers
-                {
-                    Bonus = StabStealthBonus,
-                    ConditionalTalentBonus = use.Caster.Talent(RogueTalents.SurpriseBlow) / 100f
-                });
+                use.Hit();
                 use.World.AddComboPoints(use.Caster, StabPoints + (use.FromStealth ? StabStealthPoints : 0));
             };
 
             AbilityDefinition finalBlow = New(FinalBlow);
             finalBlow.School = School.Physical;
             finalBlow.WeaponAttack = true;
+            finalBlow.PerComboPoint = true;
             finalBlow.Condition = HasPoints;
             finalBlow.Resolve = use =>
             {
@@ -76,13 +78,15 @@ namespace FourPillars.Combat
             AbilityDefinition laceratingCut = New(LaceratingCut);
             laceratingCut.School = School.Physical;
             laceratingCut.WeaponAttack = true;
+            laceratingCut.PerComboPoint = true;
+            laceratingCut.OverTime = DispelType.Bleed;
+            laceratingCut.KeepsItsRate = true;
             laceratingCut.Condition = HasPoints;
             laceratingCut.Resolve = use => use.Apply(new Effect(LaceratingCut, use.Number(BalanceKeys.Duration))
             {
                 Harmful = true,
                 DispelType = DispelType.Bleed,
-                // A longer bleed keeps its damage per second.
-                PeriodicDamage = use.Amount(BalanceKeys.Damage) * SpendPoints(use) * use.Number(BalanceKeys.Duration) / use.Ability.Data.Values.Get(BalanceKeys.Duration)
+                PeriodicDamage = use.Damage * SpendPoints(use)
             });
 
             AbilityDefinition blindKnuckle = New(BlindKnuckle);
@@ -151,6 +155,7 @@ namespace FourPillars.Combat
 
             AbilityDefinition silentNoose = New(SilentNoose);
             silentNoose.School = School.Physical;
+            silentNoose.OverTime = DispelType.Bleed;
             silentNoose.Condition = use => use.Caster.IsStealthed || CombatWorld.IsBehind(use.Caster, use.Target);
             silentNoose.Resolve = use =>
             {
@@ -159,7 +164,7 @@ namespace FourPillars.Combat
                 {
                     Harmful = true,
                     DispelType = DispelType.Bleed,
-                    PeriodicDamage = use.Amount(BalanceKeys.Damage)
+                    PeriodicDamage = use.Damage
                 });
             };
 
@@ -178,7 +183,7 @@ namespace FourPillars.Combat
                 Parried = attacker =>
                 {
                     GetColdBlood(use);
-                    use.World.DealDamage(use.Caster, attacker, use.Amount(BalanceKeys.Damage), School.Physical, Riposte);
+                    use.World.DealDamage(use.Caster, attacker, use.Damage, School.Physical, Riposte);
                     use.World.ApplyEffect(use.Caster, attacker, new Effect(Riposte, RiposteDisarm) { Harmful = true, Control = ControlCategory.Disarm });
                 }
             });
@@ -207,7 +212,7 @@ namespace FourPillars.Combat
                 if (next == null) return;
                 use.LastHit = next;
                 GoBehind(use, next);
-                use.World.DealDamage(use.Caster, next, use.Amount(BalanceKeys.Damage) / use.PulseCount, School.Physical, BladeWaltz);
+                use.World.DealDamage(use.Caster, next, use.Damage / use.PulseCount, School.Physical, BladeWaltz);
             };
 
             AbilityDefinition blindingPowder = New(BlindingPowder);

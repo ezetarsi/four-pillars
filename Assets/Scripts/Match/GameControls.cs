@@ -29,6 +29,8 @@ namespace FourPillars.Match
         public InputAction BreakFree { get; }
         public InputAction Ready { get; }
         public InputAction Talents { get; }
+        /// <summary>The list of abilities, to put them on the bars.</summary>
+        public InputAction Book { get; }
 
         /// <summary>Slots 1 to 10 are the main bar and 11 to 16, the secondary one.</summary>
         public IReadOnlyList<InputAction> Slots { get; }
@@ -50,6 +52,7 @@ namespace FourPillars.Match
             Cancel = Key("Cancel", "escape");
             Ready = Key("Ready", "enter");
             Talents = Key("Talents", "n");
+            Book = Key("Book", "p");
 
             var slots = new InputAction[SlotCount];
             for (int i = 0; i < SlotCount; i++) slots[i] = Chosen("Slot" + (i + 1));

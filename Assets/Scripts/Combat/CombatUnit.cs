@@ -69,6 +69,8 @@ namespace FourPillars.Combat
         public ClassData Class { get; }
         /// <summary>Who summoned it. Null on a player.</summary>
         public CombatUnit Owner { get; }
+        /// <summary>Only there to be hit, for practice.</summary>
+        public bool IsDummy { get; internal set; }
         /// <summary>What it can use, in the order of the class.</summary>
         public IReadOnlyList<AbilityDefinition> Abilities { get; private set; }
         /// <summary>Talents of a player, or null without them.</summary>

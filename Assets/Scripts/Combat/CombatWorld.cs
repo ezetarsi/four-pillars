@@ -22,6 +22,8 @@ namespace FourPillars.Combat
         private readonly List<Effect> effectBuffer = new List<Effect>();
 
         public CombatMath Math { get; }
+        /// <summary>Up to here it is hand to hand.</summary>
+        public float MeleeRange => balance.General.Get(BalanceKeys.MeleeRange);
         public double Now { get; private set; }
         public IReadOnlyList<CombatUnit> Units => units;
         public IReadOnlyList<Zone> Zones => zones;
@@ -50,6 +52,14 @@ namespace FourPillars.Combat
             var unit = new CombatUnit(name, balance.Class(classId), team, balance);
             units.Add(unit);
             ClassKits.OnAdded(this, unit);
+            return unit;
+        }
+
+        /// <summary>Adds something to hit: it has the health and armor of that class, does nothing and never dies.</summary>
+        public CombatUnit AddDummy(string name, string classId, int team)
+        {
+            var unit = new CombatUnit(name, balance.Class(classId), team, balance) { IsDummy = true };
+            units.Add(unit);
             return unit;
         }
 
@@ -138,6 +148,7 @@ namespace FourPillars.Combat
                 if (unit.Owner == null) unit.Passives.Tick(this, unit);
                 if (unit.IsDead) continue;
                 if (unit.IsMoving) unit.LastMovedAt = Now;
+                if (unit.IsDummy && !InCombat(unit)) unit.Health = unit.MaxHealth;
                 unit.Resource = Mathf.Min(unit.MaxResource, unit.Resource + unit.ResourceRegen * seconds);
                 if (unit.Target != null && !CanSee(unit, unit.Target)) unit.Target = null;
                 TickCast(unit);
@@ -176,12 +187,8 @@ namespace FourPillars.Combat
 
             var hit = new Hit(source, target, id, school, from);
             CombatUnit player = source.Owner ?? source;
-            player.Passives.ModifyHit(this, player, hit, ref modifiers);
-            modifiers.Bonus += source.Sum(e => e.DamageBonus);
-            modifiers.ConditionalTalentBonus += source.Sum(e => e.ConditionalTalentBonus);
-            modifiers.Reduction += target.Sum(e => e.DamageReduction);
-            if (school == School.Physical) modifiers.Reduction += target.PhysicalReduction;
-            modifiers.Mitigation = trueDamage ? 0f : target.Mitigation(school);
+            AddBonuses(hit, ref modifiers);
+            if (trueDamage) modifiers.Mitigation = 0f;
             modifiers.Critical |= random() < source.CritChance;
             float damage = Math.Damage(baseAmount, modifiers);
             if (damage <= 0f) return 0f;
@@ -189,12 +196,25 @@ namespace FourPillars.Combat
             Fight(source, target);
             float left = AbsorbDamage(source, target, damage, id);
             target.Health = Mathf.Max(0f, target.Health - left);
+            if (target.IsDummy && target.Health <= 0f) target.Health = target.MaxHealth;
             if (left > 0f) Raise(CombatEventType.Damage, source, target, id, left, modifiers.Critical, periodic: from != null);
 
             if (target.Health <= 0f) target.dying = true;
             else BreakControls(target, damage);
             player.Passives.HitDone(this, player, hit, modifiers.Critical);
             return damage;
+        }
+
+        /// <summary>Everything the talents and effects of both sides change in a hit, except the critical.</summary>
+        private void AddBonuses(in Hit hit, ref DamageModifiers modifiers)
+        {
+            CombatUnit player = hit.Source.Owner ?? hit.Source;
+            player.Passives.ModifyHit(this, player, hit, ref modifiers);
+            modifiers.Bonus += hit.Source.Sum(e => e.DamageBonus);
+            modifiers.ConditionalTalentBonus += hit.Source.Sum(e => e.ConditionalTalentBonus);
+            modifiers.Reduction += hit.Target.Sum(e => e.DamageReduction);
+            if (hit.School == School.Physical) modifiers.Reduction += hit.Target.PhysicalReduction;
+            modifiers.Mitigation = hit.Target.Mitigation(hit.School);
         }
 
         public float Heal(CombatUnit source, CombatUnit target, float baseAmount, string id)
@@ -331,7 +351,7 @@ namespace FourPillars.Combat
 
         private bool IsMelee(CombatUnit source, string id)
         {
-            float melee = balance.General.Get(BalanceKeys.MeleeRange);
+            float melee = MeleeRange;
             if (source.Owner != null || id == CombatRules.AutoAttackId) return source.AttackRange <= melee;
             foreach (AbilityDefinition ability in source.Abilities)
                 if (ability.Id == Effect.KeyOf(id)) return ability.Target != TargetKind.Ground && source.Number(ability, BalanceKeys.Range) <= melee;

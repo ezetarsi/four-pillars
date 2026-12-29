@@ -18,6 +18,7 @@ namespace FourPillars.UI
         private readonly Image emblem;
         private readonly Bar recentBar, healthBar, shieldBar, resourceBar;
         private readonly CastBar cast;
+        private readonly RectTransform resourceBox;
         private readonly List<StateIcon> states = new List<StateIcon>();
 
         private CombatUnit shown;
@@ -35,7 +36,7 @@ namespace FourPillars.UI
             shieldBar = new Bar(healthBox, "Shield", HudStyle.Shield);
             health = HudStyle.Number(HudStyle.Stretch(healthBox, "Value"), 16);
 
-            RectTransform resourceBox = HudStyle.Box(root, "Resource", new Vector2(0.5f, 1f), new Vector2(0f, -55f), new Vector2(284f, 14f));
+            resourceBox = HudStyle.Box(root, "Resource", new Vector2(0.5f, 1f), new Vector2(0f, -55f), new Vector2(284f, 14f));
             HudStyle.Fill(resourceBox, Color.black);
             resourceBar = new Bar(resourceBox, "Current", Color.white);
             resource = HudStyle.Number(HudStyle.Stretch(resourceBox, "Value"), 12);
@@ -61,9 +62,10 @@ namespace FourPillars.UI
             if (shown != unit)
             {
                 shown = unit;
-                emblem.sprite = unit.Owner == null ? UiTheme.Current.EmblemOf(unit.Class.Id) : null;
+                emblem.sprite = unit.Owner == null && !unit.IsDummy ? UiTheme.Current.EmblemOf(unit.Class.Id) : null;
                 emblem.enabled = emblem.sprite != null;
                 recent = lastHealth = current;
+                resourceBox.gameObject.SetActive(!unit.IsDummy);
                 healthBar.Image.color = unit.Team == viewer.Team ? HudStyle.Friend : HudStyle.Enemy;
                 resourceBar.Image.color = HudStyle.ResourceColor(unit.Class.Id);
             }

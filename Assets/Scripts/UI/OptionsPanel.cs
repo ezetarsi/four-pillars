@@ -118,7 +118,7 @@ namespace FourPillars.UI
             keysPage.SetActive(page == keysPage);
             screenTab.Look = page == screenPage ? ButtonLook.Selected : ButtonLook.Quiet;
             keysTab.Look = page == keysPage ? ButtonLook.Selected : ButtonLook.Quiet;
-            help.text = page == keysPage ? "Botón derecho del mouse: girar. Rueda: acercar. Enter: listo. N: talentos. Escape: cancelar." : "";
+            help.text = page == keysPage ? "Botón derecho del mouse: girar. Rueda: acercar. Enter: listo. N: talentos. P: habilidades. Escape: cancelar." : "";
             Refresh();
         }
 

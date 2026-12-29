@@ -70,23 +70,25 @@ namespace FourPillars.Combat
             AbilityDefinition poisonArrow = New(PoisonArrow);
             poisonArrow.School = School.Nature;
             poisonArrow.WeaponAttack = true;
+            poisonArrow.OverTime = DispelType.Poison;
             poisonArrow.Resolve = use => use.Apply(new Effect(PoisonArrow, use.Number(BalanceKeys.Duration))
             {
                 Harmful = true,
                 School = School.Nature,
                 DispelType = DispelType.Poison,
-                PeriodicDamage = use.Amount(BalanceKeys.Damage),
+                PeriodicDamage = use.Damage,
                 DamageBonus = use.Caster.Talent(HunterTalents.WeakeningPoison) / 100f
             });
 
             AbilityDefinition attackOrder = New(AttackOrder);
             attackOrder.OffGlobalCooldown = true;
+            attackOrder.BySummon = true;
             attackOrder.Condition = HoundCanMove;
             attackOrder.Resolve = use =>
             {
                 CombatUnit hound = use.World.SummonOf(use.Caster);
                 hound.Position = use.Target.Position - use.Target.Forward;
-                use.World.DealDamage(hound, use.Target, use.Amount(BalanceKeys.Damage), School.Physical, AttackOrder);
+                use.World.DealDamage(hound, use.Target, use.Damage, School.Physical, AttackOrder);
                 use.Apply(new Effect(AttackOrder, use.Number(BalanceKeys.Duration)) { Harmful = true, Slow = AttackOrderSlow, Marks = true });
                 int tracking = use.Caster.TalentRank(HunterTalents.Tracking);
                 if (tracking > 0) use.Apply(new Effect(HunterTalents.Tracking, use.Caster.Talent(HunterTalents.Tracking)) { Harmful = true, BlocksStealth = true });
@@ -143,6 +145,7 @@ namespace FourPillars.Combat
             AbilityDefinition instinct = New(SurvivalInstinct);
             instinct.Target = TargetKind.Self;
             instinct.OffGlobalCooldown = true;
+            instinct.HealthHealed = InstinctHealing;
             instinct.Resolve = use =>
             {
                 int antidote = use.Caster.TalentRank(HunterTalents.Antidote);
@@ -151,7 +154,7 @@ namespace FourPillars.Combat
                 use.Apply(new Effect(SurvivalInstinct, use.Number(BalanceKeys.Duration))
                 {
                     DamageReduction = InstinctReduction,
-                    PeriodicHealing = use.Caster.MaxHealth * InstinctHealing
+                    PeriodicHealing = use.Caster.MaxHealth * use.Ability.HealthHealed
                 });
             };
 
@@ -174,11 +177,13 @@ namespace FourPillars.Combat
             impossibleShot.School = School.Physical;
             impossibleShot.WeaponAttack = true;
             impossibleShot.Channeled = true;
-            impossibleShot.Resolve = use => use.Hit(modifiers: new DamageModifiers { MitigationIgnored = 1f });
+            impossibleShot.HitModifiers = (hunter, fromStealth) => new DamageModifiers { MitigationIgnored = 1f };
+            impossibleShot.Resolve = use => use.Hit();
 
             AbilityDefinition spikeTrap = New(SpikeTrap);
             spikeTrap.School = School.Physical;
             spikeTrap.Target = TargetKind.Ground;
+            spikeTrap.OverTime = DispelType.Bleed;
             spikeTrap.SkipsCooldown = InHuntingGround;
             spikeTrap.Resolve = use => use.World.Place(NewSpikes(use));
 
@@ -258,7 +263,7 @@ namespace FourPillars.Combat
         private static Zone NewSpikes(AbilityUse use)
         {
             float interval = use.Number(BalanceKeys.Interval), duration = use.Number(BalanceKeys.Duration);
-            float damage = use.Amount(BalanceKeys.Damage) * interval / duration;
+            float damage = use.Damage * interval / duration;
             return new Zone(SpikeTrap, use.Caster, use.Point, use.Number(BalanceKeys.Radius), duration)
             {
                 ArmTime = ArmTime(use.Caster),
@@ -293,7 +298,7 @@ namespace FourPillars.Combat
                 Vector3 offset = Vector3.ProjectOnPlane(unit.Position - use.Caster.Position, Vector3.up);
                 float along = Vector3.Dot(offset, way);
                 if (along < 0f || along > length || (offset - way * along).magnitude > StampedeWidth / 2f) continue;
-                use.World.DealDamage(use.Caster, unit, use.Amount(BalanceKeys.Damage), School.Physical, Stampede);
+                use.World.DealDamage(use.Caster, unit, use.Damage, School.Physical, Stampede);
                 use.World.ApplyEffect(use.Caster, unit, new Effect(Stampede, use.Number(BalanceKeys.Duration)) { Harmful = true, Control = ControlCategory.Stun });
             }
         }

@@ -22,29 +22,54 @@ namespace FourPillars.Match
         private const float OnlineRangeTolerance = 1f, OnlineFrontSlack = 30f;
 
         private static string chosenPlayer, chosenRival;
+        private static bool chosenTraining;
 
         private readonly List<Fighter> fighters = new List<Fighter>();
 
         public PlayerController Player { get; private set; }
         public Fighter Rival { get; private set; }
+        /// <summary>Alone with the dummies, without rounds.</summary>
+        public bool IsTraining { get; private set; }
         public CombatWorld World => GetComponent<CombatRunner>().World;
 
         /// <summary>The camera and the HUD follow this fighter.</summary>
         public event Action<PlayerController> PlayerSpawned;
+        /// <summary>The training starts over.</summary>
+        public event Action TrainingRestarted;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => chosenPlayer = chosenRival = null;
+        private static void ResetStatics()
+        {
+            chosenPlayer = chosenRival = null;
+            chosenTraining = false;
+        }
 
         /// <summary>Starts another practice, with the classes the other way round if asked.</summary>
         public void PlayAgain(bool swapClasses)
         {
             if (OnlineMatch.Current != null) OnlineMatch.Current.PlayAgain(swapClasses);
+            else if (IsTraining) Train(swapClasses ? rivalClass : playerClass, swapClasses ? playerClass : rivalClass);
             else Play(swapClasses ? rivalClass : playerClass, swapClasses ? playerClass : rivalClass);
         }
 
         /// <summary>Opens the match with those classes.</summary>
-        public static void Play(string player, string rival)
+        public static void Play(string player, string rival) => Open(player, rival, training: false);
+
+        /// <summary>Opens the arena with dummies to hit.</summary>
+        /// <param name="other">The class to change to.</param>
+        public static void Train(string player, string other) => Open(player, other, training: true);
+
+        /// <summary>Everything as when the training began.</summary>
+        public void RestartTraining()
         {
+            World.Restart();
+            PlaceFighters(swapSides: false);
+            TrainingRestarted?.Invoke();
+        }
+
+        private static void Open(string player, string rival, bool training)
+        {
+            chosenTraining = training;
             chosenPlayer = player;
             chosenRival = rival;
             SceneManager.LoadScene(SceneNames.Match);
@@ -74,6 +99,7 @@ namespace FourPillars.Match
         {
             playerClass = chosenPlayer ?? playerClass;
             rivalClass = chosenRival ?? rivalClass;
+            IsTraining = chosenTraining && OnlineMatch.Current == null;
         }
 
         private IEnumerator Start()
@@ -96,6 +122,14 @@ namespace FourPillars.Match
                 PlaceFighters(swapSides: false);
                 online.Begin(this);
                 while (!online.IsRivalLoaded) yield return null;
+                PlayerSpawned?.Invoke(Player);
+                yield break;
+            }
+
+            if (IsTraining)
+            {
+                Control(Spawn("Player", playerClass, 1));
+                PlaceFighters(swapSides: false);
                 PlayerSpawned?.Invoke(Player);
                 yield break;
             }

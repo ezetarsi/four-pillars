@@ -36,6 +36,7 @@ namespace FourPillars.Match
         public static void Clear(string classId)
         {
             PlayerPrefs.DeleteKey(IndexKey(classId));
+            ActionLayout.Clear(classId);
             for (int i = 0; i < PerClass; i++) PlayerPrefs.DeleteKey(CodeKey(classId, i));
         }
 

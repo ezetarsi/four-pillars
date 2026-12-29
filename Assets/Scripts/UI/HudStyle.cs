@@ -95,6 +95,16 @@ namespace FourPillars.UI
             return image;
         }
 
+        /// <summary>Makes an image sweep away clockwise with its fill amount.</summary>
+        public static void Clock(Image image)
+        {
+            image.sprite = Square;
+            image.type = Image.Type.Filled;
+            image.fillMethod = Image.FillMethod.Radial360;
+            image.fillOrigin = (int)Image.Origin360.Top;
+            image.fillClockwise = false;
+        }
+
         /// <summary>Uses a sprite whose corners keep their shape. A higher number makes them smaller.</summary>
         public static Image Slice(Image image, Sprite sprite, float multiplier)
         {

@@ -1,7 +1,6 @@
 using System;
 using FourPillars.Combat;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace FourPillars.Match
@@ -11,20 +10,24 @@ namespace FourPillars.Match
     public sealed class PlayerController : MonoBehaviour
     {
         private const float TurnSpeed = 180f;
-        // A longer press, or one that moves, is a camera drag.
-        private const float ClickSeconds = 0.25f, ClickPixels = 6f, ClickDistance = 100f;
+        private const float ClickDistance = 100f;
+        // A click this close to an enemy also counts.
+        private const float ClickRadius = 0.4f;
 
         /// <summary>The fighter of whoever is playing on this PC, or null.</summary>
         public static PlayerController Local { get; private set; }
 
         private CombatRunner runner;
         private GameControls controls;
-        private Vector2 pressedAt;
-        private float pressedTime;
+        private readonly MousePress leftPress = new MousePress(), rightPress = new MousePress();
         private bool autoRun;
 
         public Fighter Fighter { get; private set; }
         public GameControls Controls => controls;
+        /// <summary>What each slot has.</summary>
+        public ActionLayout Bar { get; private set; }
+        /// <summary>The interface answers which unit has something of its own on the screen there, like its name.</summary>
+        public Func<Vector2, CombatUnit> UnitAt;
         /// <summary>Ground ability waiting for a click, or null.</summary>
         public AbilityDefinition Aiming { get; private set; }
         /// <summary>Where it would land.</summary>
@@ -39,6 +42,7 @@ namespace FourPillars.Match
         public void Init(CombatRunner combat)
         {
             runner = combat;
+            Bar = new ActionLayout(Fighter.Unit);
             if (OnlineMatch.Current != null) OnlineMatch.Current.Refused += Answer;
         }
 
@@ -62,6 +66,11 @@ namespace FourPillars.Match
         private void Update()
         {
             if (Fighter.Unit == null) return;
+            if (Mouse.current != null)
+            {
+                leftPress.Read(Mouse.current, Mouse.current.leftButton);
+                rightPress.Read(Mouse.current, Mouse.current.rightButton);
+            }
             Move();
             Aim();
             SelectTarget();
@@ -71,14 +80,15 @@ namespace FourPillars.Match
         /// <summary>Uses the ability of a slot, from its key or its button. One on the ground waits for a click.</summary>
         public void UseSlot(int slot)
         {
-            CombatUnit unit = Fighter.Unit;
-            if (slot < 0 || slot >= unit.Abilities.Count) return;
-            AbilityDefinition ability = unit.Abilities[slot];
+            AbilityDefinition ability = Bar.At(slot);
+            if (ability == null) return;
             bool sameAgain = Aiming == ability;
             Aiming = null;
             if (ability.Target != TargetKind.Ground) Use(ability, default);
             else if (!sameAgain) Aiming = ability;
         }
+
+        public void BreakFree() => runner.BreakFree(Fighter.Unit);
 
         private void Use(AbilityDefinition ability, Vector3 point) => Answer(ability, runner.Use(Fighter.Unit, ability, point));
 
@@ -87,12 +97,13 @@ namespace FourPillars.Match
         private void Aim()
         {
             if (Aiming == null) return;
-            if (GroundUnderCursor(out Vector3 point)) AimPoint = point;
+            // Turning with the mouse hides the cursor: the circle waits for it.
+            if (!rightPress.IsHeld && GroundUnderCursor(out Vector3 point)) AimPoint = point;
         }
 
         private void UseAbilities()
         {
-            if (controls.BreakFree.WasPressedThisFrame()) runner.BreakFree(Fighter.Unit);
+            if (controls.BreakFree.WasPressedThisFrame()) BreakFree();
             UseSlot(controls.PressedSlot());
         }
 
@@ -114,14 +125,13 @@ namespace FourPillars.Match
 
         private void Move()
         {
-            Mouse mouse = Mouse.current;
-            bool mouseSteers = mouse != null && mouse.rightButton.isPressed;
+            bool mouseSteers = rightPress.IsHeld;
             float turn = Axis(controls.TurnLeft, controls.TurnRight);
             float strafe = Axis(controls.StrafeLeft, controls.StrafeRight);
             if (mouseSteers) strafe = Mathf.Clamp(strafe + turn, -1f, 1f);
             else if (Fighter.Unit.CanAct && turn != 0f) Fighter.Yaw += turn * TurnSpeed * Time.deltaTime;
 
-            bool bothButtons = mouseSteers && mouse.leftButton.isPressed;
+            bool bothButtons = mouseSteers && leftPress.IsHeld;
             if (controls.AutoRun.WasPressedThisFrame()) autoRun = !autoRun;
             else if (bothButtons || controls.Forward.WasPressedThisFrame() || controls.Back.WasPressedThisFrame()) autoRun = false;
             float forward = Axis(controls.Back, controls.Forward);
@@ -146,39 +156,42 @@ namespace FourPillars.Match
                 else if (unit.Target != null) unit.Target = null;
                 else MenuAsked?.Invoke();
             }
-            if (!ClickedAt(out Vector2 point)) return;
+            if (rightPress.IsClick) Aiming = null;
+            if (!leftPress.IsClick) return;
             if (Aiming != null)
             {
                 AbilityDefinition ability = Aiming;
                 Aiming = null;
                 Use(ability, AimPoint);
             }
-            else SelectUnderCursor(point);
+            else if (UnitUnder(leftPress.Start) is CombatUnit clicked) unit.Target = clicked;
         }
 
-        private bool ClickedAt(out Vector2 point)
+        /// <summary>The enemy on that place of the screen, or null. Its own body does not get in the way.</summary>
+        private CombatUnit UnitUnder(Vector2 point)
         {
-            point = default;
-            Mouse mouse = Mouse.current;
-            if (mouse == null) return false;
-            if (mouse.leftButton.wasPressedThisFrame)
-            {
-                pressedAt = mouse.position.ReadValue();
-                pressedTime = Time.unscaledTime;
-            }
-            point = pressedAt;
-            // Clicks on the HUD belong to the HUD.
-            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return false;
-            return mouse.leftButton.wasReleasedThisFrame && Time.unscaledTime - pressedTime <= ClickSeconds
-                && Vector2.Distance(mouse.position.ReadValue(), pressedAt) <= ClickPixels;
-        }
-
-        private void SelectUnderCursor(Vector2 point)
-        {
+            CombatUnit named = UnitAt?.Invoke(point);
+            if (named != null && CombatWorld.CanTarget(Fighter.Unit, named)) return named;
             Camera view = Camera.main;
-            if (view == null || !Physics.Raycast(view.ScreenPointToRay(point), out RaycastHit hit, ClickDistance)) return;
-            if (hit.collider.TryGetComponent(out Fighter other) && CombatWorld.CanTarget(Fighter.Unit, other.Unit))
-                Fighter.Unit.Target = other.Unit;
+            if (view == null) return null;
+            Ray ray = view.ScreenPointToRay(point);
+            return Nearest(Physics.RaycastAll(ray, ClickDistance)) ?? Nearest(Physics.SphereCastAll(ray, ClickRadius, ClickDistance));
+        }
+
+        private CombatUnit Nearest(RaycastHit[] hits)
+        {
+            CombatUnit nearest = null;
+            float distance = float.MaxValue, wall = float.MaxValue;
+            foreach (RaycastHit hit in hits)
+            {
+                if (!(hit.collider is CharacterController)) wall = Mathf.Min(wall, hit.distance);
+                else if (hit.distance < distance && hit.collider.TryGetComponent(out Fighter other) && CombatWorld.CanTarget(Fighter.Unit, other.Unit))
+                {
+                    distance = hit.distance;
+                    nearest = other.Unit;
+                }
+            }
+            return distance <= wall ? nearest : null;
         }
 
         private static float Axis(InputAction negative, InputAction positive) =>
