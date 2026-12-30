@@ -71,6 +71,12 @@ namespace FourPillars.EditorTools
             {
                 int index = Array.FindIndex(skin.bones, b => b.name == side + "Hand");
                 Transform bone = skin.bones[index];
+                if (skin.bones.Any(b => b.name == side + "ThumbProximal"))
+                {
+                    // Fingers of its own, which the animator moves with the rest of the body: a pose left here would not last.
+                    if (bone.Cast<Transform>().Any(w => Handles.ContainsKey(w.name))) Debug.LogWarning($"{root.name} has fingers of its own and will not close them on its weapon.");
+                    continue;
+                }
                 int[] fingerBones = Enumerable.Range(0, skin.bones.Length).Where(i => i != index && skin.bones[i].IsChildOf(bone)).ToArray();
                 FingerRig.Hand hand = fingerBones.Length == 0 ? null : FingerRig.Read(skin.sharedMesh, index, side == "Left", fingerBones);
                 if (hand == null)
