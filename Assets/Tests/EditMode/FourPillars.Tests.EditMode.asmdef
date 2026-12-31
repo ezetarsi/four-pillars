@@ -5,6 +5,7 @@
         "FourPillars.Core",
         "FourPillars.Combat",
         "FourPillars.Match",
+        "FourPillars.UI",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

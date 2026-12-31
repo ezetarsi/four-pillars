@@ -45,6 +45,7 @@ Unity 6000.7.1f1, URP, PC Windows. El proyecto en la página es `warbound`, con 
 - Ningún número de balance en el código: salen de `balance.json`, según la guía `balance`.
 - Entrar en Play no recarga el dominio, así que los campos `static` conservan su valor entre una prueba y otra. Reiniciarlos con `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]`.
 - La capa `LoSBlocker` corta la línea de visión.
+- Cada versión que se publica sube `bundleVersion`, y ese número es el `version` de `publicar_version`. Si no coinciden, el aviso de versión nueva del menú se equivoca.
 
 ## Arena
 
