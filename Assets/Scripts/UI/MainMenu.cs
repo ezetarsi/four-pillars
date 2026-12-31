@@ -68,6 +68,7 @@ namespace FourPillars.UI
 
             online = new OnlinePanel(root, backdrop.Focus, Home);
             options = OptionsPanel.Create(root, Home);
+            UpdatePanel.Create(root, () => home.activeSelf);
 
             curtain = HudStyle.Fill(HudStyle.Stretch(root, "Curtain"), Color.black);
             openedAt = Time.unscaledTime;

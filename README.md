@@ -50,6 +50,8 @@ powershell -ExecutionPolicy Bypass -File Tools/build.ps1
 
 Queda en `Builds/Windows/Four Pillars.exe`, que no se sube al repo. Para pasárselo a alguien hace falta la carpeta `Windows` entera.
 
+Antes de compilar una versión para la página, subir `bundleVersion` (**Project Settings > Player > Version**) y publicarla con ese mismo número como nombre. El juego compara los dos al abrirse: si la página tiene uno mayor, ofrece actualizar y baja solo lo que cambió. Si no coinciden, ofrece una versión que ya está instalada.
+
 ## Jugar online
 
 En el menú, **Jugar online**. Uno crea la partida y le pasa el código al otro. Los dos necesitan la misma versión del juego y del balance. Usa Unity Relay, así que el proyecto tiene que estar vinculado a Unity Cloud.
