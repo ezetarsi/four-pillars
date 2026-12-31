@@ -73,7 +73,11 @@ namespace FourPillars.UI
                 note.text = GameUpdater.PlainNote(updater.Offer.nota, 7, 480);
                 status.text = "Se baja solo lo que cambió: " + GameUpdater.Weight(updater.Offer.bytes) + ".";
             }
-            else if (step == GameUpdater.Step.Ready) status.text = "Listo. El juego se cierra y en unos segundos vuelve a abrirse.";
+            else if (step == GameUpdater.Step.Ready)
+            {
+                status.text = "Listo. El juego se cierra y en unos segundos vuelve a abrirse.";
+                bar.Set(0f, 1f);
+            }
             else if (step == GameUpdater.Step.Failed)
             {
                 status.text = updater.Problem;
